@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Option wheel sidebar",
+    "description": "Replaces the sidebar workspace list with a two-level option wheel: folders on the left, their sessions on the right.",
+    "detail": "docs/DETAIL.md"
+  }
+}
