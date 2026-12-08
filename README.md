@@ -13,6 +13,26 @@ Both wheels are a port of the [`OptionWheel`](https://reactbits.dev/) component 
 
 ## Install
 
+Any DSH build that renders the Web UI can run this plugin: the Windows/macOS desktop app, `dsh web`, or any profile that includes `@deepseek-ai/dsh-web-app`. A terminal-only build has no sidebar slot to inject into — the Host half still loads and stays idle.
+
+### From GitHub (recommended)
+
+```bash
+git clone https://github.com/3n-after/dsh-plugin-option-wheel-sidebar.git
+```
+
+Then open **Plugins → Add plugin** in the Harness UI and pick the cloned directory.
+
+Or install it straight from the profile's CLI:
+
+```bash
+dsh plugin --profile <profile> add git+https://github.com/3n-after/dsh-plugin-option-wheel-sidebar.git
+```
+
+`<profile>` is `desktop` for the desktop app; a Harness started with `dsh web --profile <name>` reads that profile instead. Each profile installs its own copy, so repeat the command for every profile you use.
+
+The plugin is installed into the profile, not into the conversation: after installing, reload the UI (`Ctrl+R`) so the client bundle is served again, then check the **Plugins** page for the `Option wheel sidebar` row.
+
 ### Manual copy
 
 1. Copy this whole directory into your profile's plugin folder, keeping the
@@ -55,7 +75,10 @@ See [docs/DETAIL.md](docs/DETAIL.md) for the design notes, slot-shadowing detail
 
 ## Compatibility
 
+- DSH builds: works in the desktop app and in `dsh web`; both render `sidebar.workspaces`. Terminal-only builds load the Host half but never inject, because they have no web surface.
+- Profiles: the bundle is per-profile. Installing it for `desktop` does not make it available to `web`, and the reverse is also true.
 - Uses only `--dsw-alias-*`, `--dsw-radius-*` and `--dsw-font-*` theme tokens, so it follows the host's light and dark themes.
+- Recycle bin: needs the Host half's `/option-wheel-sidebar/bin` routes, which are mounted by the profile's web server. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently; deleting a session then asks before proceeding.
 - The collapsed sidebar renders a single expand button — a wheel has nothing to show at 36 px wide.
 
 ## Credits

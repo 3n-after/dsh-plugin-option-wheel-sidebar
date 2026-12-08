@@ -1,8 +1,23 @@
 {
   "name": "dsh-plugin-option-wheel-sidebar",
-  "version": "1.0.0",
-  "private": true,
+  "version": "1.1.0",
   "description": "Two-level OptionWheel that replaces the sidebar workspace/session list, with a recycle bin.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3n-after/dsh-plugin-option-wheel-sidebar.git"
+  },
+  "homepage": "https://github.com/3n-after/dsh-plugin-option-wheel-sidebar#readme",
+  "bugs": {
+    "url": "https://github.com/3n-after/dsh-plugin-option-wheel-sidebar/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "sidebar",
+    "option-wheel"
+  ],
   "type": "module",
   "exports": {
     ".": "./index.js",

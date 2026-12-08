@@ -19,14 +19,14 @@ test('add records the fields restore needs and defaults the rest', async () => {
   const { added } = await store.add({
     kind: 'workspace',
     refId: 'ws-1',
-    path: 'D:/插件',
-    label: '  插件  ',
+    path: 'D:/work/demo',
+    label: '  demo  ',
     sessionIds: ['s1', 's2'],
   })
 
   assert.equal(added.length, 1)
-  assert.equal(added[0].label, '插件')
-  assert.equal(added[0].path, 'D:/插件')
+  assert.equal(added[0].label, 'demo')
+  assert.equal(added[0].path, 'D:/work/demo')
   assert.deepEqual(added[0].sessionIds, ['s1', 's2'])
   assert.equal(typeof added[0].id, 'string')
   assert.match(added[0].deletedAt, /^\d{4}-\d{2}-\d{2}T/)

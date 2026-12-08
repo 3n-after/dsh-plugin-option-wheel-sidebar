@@ -92,6 +92,7 @@ window.__ModuleLoader__.load({
         deleteDataHint: 'Removes session files under ~/.dsh/sessions. Your project folder is never touched.',
         deleteDataUnavailable: 'Stored conversation data can only be removed when the plugin host half is running.',
         binFailed: 'The recycle bin action failed.',
+        binUnavailable: 'The recycle bin is not mounted in this build, so the item was deleted without a restore copy.',
         restoreFailed: 'Could not restore that item.',
         purgeFailed: 'Could not delete that item.',
         menuOpen: 'Open',
@@ -136,6 +137,7 @@ window.__ModuleLoader__.load({
         deleteDataHint: '只删除 ~/.dsh/sessions 下的会话文件，不会碰你的项目文件夹。',
         deleteDataUnavailable: '只有插件的宿主半边在运行时才能删除存储的对话数据。',
         binFailed: '回收站操作失败了。',
+        binUnavailable: '这个版本没有挂载回收站，条目已直接删除，无法恢复。',
         restoreFailed: '这一项没能恢复。',
         purgeFailed: '这一项没能删除。',
         menuOpen: '打开',
@@ -1853,10 +1855,19 @@ window.__ModuleLoader__.load({
           // Record first, act second. If archiving or deleting then fails the
           // row stays in the bin and "restore" is a no-op — better than losing
           // the row with no way back.
-          const added = await postJson('/bin/add', { entries: [entry] })
-          if (!added.ok || !added.data || added.data.ok !== true) {
-            setError(resolveText(ctx, 'binFailed'))
-            return
+          let recorded = false
+          try {
+            const added = await postJson('/bin/add', { entries: [entry] })
+            if (!added.ok || !added.data || added.data.ok !== true) {
+              setError(resolveText(ctx, 'binFailed'))
+              return
+            }
+            recorded = true
+          } catch {
+            // The Host half's routes are not mounted here (a build that serves
+            // the UI from another server). Deleting still has to work, so fall
+            // through to a plain delete and tell the user the bin was skipped.
+            setError(resolveText(ctx, 'binUnavailable'))
           }
 
           if (entry.kind === 'workspace') {
@@ -1874,7 +1885,7 @@ window.__ModuleLoader__.load({
           if (entry.kind === 'session' && pendingSessionId === entry.refId) {
             setPendingSessionId(undefined)
           }
-          await refreshBin()
+          if (recorded) await refreshBin()
         } catch (reason) {
           console.error('[option-wheel-sidebar] move to bin failed:', reason)
           setError(resolveText(ctx, 'binFailed'))
