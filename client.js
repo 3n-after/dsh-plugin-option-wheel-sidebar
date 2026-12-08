@@ -66,6 +66,36 @@ window.__ModuleLoader__.load({
         foldersLabel: 'Workspace folders',
         sessionsLabel: 'Sessions in this folder',
         railTitle: 'Workspaces',
+        newSession: 'New session',
+        newSessionHere: 'New session here',
+        newWorkspace: 'New workspace',
+        binTitle: 'Recycle bin',
+        binEmpty: 'The recycle bin is empty',
+        binCount: 'Recycle bin',
+        moveToBin: 'Move to recycle bin',
+        moveToBinWithCount: 'Move to recycle bin (with {n} sessions)',
+        restore: 'Restore selected',
+        purge: 'Delete forever',
+        clearAll: 'Empty the bin',
+        cancel: 'Cancel',
+        confirm: 'Delete forever',
+        selectAll: 'Select all',
+        deselectAll: 'Clear selection',
+        selectedCount: '{n} selected',
+        noneSelected: 'Nothing selected',
+        kindSession: 'Session',
+        kindWorkspace: 'Workspace',
+        confirmPurgeTitle: 'Delete forever?',
+        confirmPurgeBody: 'These {n} items leave the recycle bin permanently. Restoring them afterwards is not possible.',
+        confirmPurgeBodyOne: 'This item leaves the recycle bin permanently. Restoring it afterwards is not possible.',
+        deleteDataOption: 'Also delete this project\u2019s stored conversation data',
+        deleteDataHint: 'Removes session files under ~/.dsh/sessions. Your project folder is never touched.',
+        deleteDataUnavailable: 'Stored conversation data can only be removed when the plugin host half is running.',
+        binFailed: 'The recycle bin action failed.',
+        restoreFailed: 'Could not restore that item.',
+        purgeFailed: 'Could not delete that item.',
+        menuOpen: 'Open',
+        close: 'Close',
       },
       zh: {
         regionTitle: '工作区',
@@ -80,6 +110,36 @@ window.__ModuleLoader__.load({
         foldersLabel: '工作区文件夹',
         sessionsLabel: '该文件夹下的会话',
         railTitle: '工作区',
+        newSession: '新建对话',
+        newSessionHere: '在这里新建对话',
+        newWorkspace: '新建工作区',
+        binTitle: '回收站',
+        binEmpty: '回收站是空的',
+        binCount: '回收站',
+        moveToBin: '移入回收站',
+        moveToBinWithCount: '移入回收站（连同 {n} 个对话）',
+        restore: '恢复所选',
+        purge: '永久删除',
+        clearAll: '清空回收站',
+        cancel: '取消',
+        confirm: '永久删除',
+        selectAll: '全选',
+        deselectAll: '取消选择',
+        selectedCount: '已选 {n} 项',
+        noneSelected: '还没有选中',
+        kindSession: '对话',
+        kindWorkspace: '工作区',
+        confirmPurgeTitle: '确定永久删除？',
+        confirmPurgeBody: '这 {n} 项会从回收站彻底移除，之后无法恢复。',
+        confirmPurgeBodyOne: '这一项会从回收站彻底移除，之后无法恢复。',
+        deleteDataOption: '同时删除该项目下存储的对话数据',
+        deleteDataHint: '只删除 ~/.dsh/sessions 下的会话文件，不会碰你的项目文件夹。',
+        deleteDataUnavailable: '只有插件的宿主半边在运行时才能删除存储的对话数据。',
+        binFailed: '回收站操作失败了。',
+        restoreFailed: '这一项没能恢复。',
+        purgeFailed: '这一项没能删除。',
+        menuOpen: '打开',
+        close: '关闭',
       },
     }
 
@@ -124,6 +184,76 @@ window.__ModuleLoader__.load({
 
     // Stable selectors: an inline arrow would resubscribe on every render.
     const selectAll = (value) => value
+
+    // ── Recycle-bin API ────────────────────────────────────────────────────
+    //
+    // The recycle bin lives on the Host half: a browser page cannot delete a
+    // session directory, and the list has to survive a reload. The Client keeps
+    // only a cached copy for the badge count.
+    //
+    // Every call is best-effort by design: when the Host half is missing (an
+    // older profile, a stripped runtime) the bin simply reports itself
+    // unavailable and the rest of the region keeps working.
+    const API_ROOT = '/' + PLUGIN_ID
+    let apiBase = null
+    let apiUnavailable = false
+
+    /**
+     * Candidate mount points.
+     *
+     * The web GUI can be served from a sub-path, in which case an absolute
+     * `/option-wheel-sidebar/...` misses. Trying the document's own base first
+     * covers that without needing to know the deployment shape.
+     */
+    function candidateBases() {
+      const bases = [API_ROOT]
+      try {
+        const dir = new URL('.', document.baseURI).pathname.replace(/\/+$/, '')
+        if (dir.length > 0 && dir !== '/') bases.push(dir + API_ROOT)
+      } catch {
+        // A document without a usable base keeps the absolute path.
+      }
+      return Array.from(new Set(bases))
+    }
+
+    async function api(path, init) {
+      if (apiUnavailable) throw new Error('recycle bin API unavailable')
+      const bases = apiBase === null ? candidateBases() : [apiBase]
+      let lastError = null
+      let hostMissing = false
+      for (const base of bases) {
+        try {
+          const response = await fetch(base + path, Object.assign({ cache: 'no-store' }, init || {}))
+          const contentType = String(response.headers.get('content-type') || '')
+          if (!contentType.includes('application/json')) {
+            // Served by the index fallback rather than by this plugin: the Host
+            // half is not mounted.
+            hostMissing = true
+            lastError = new Error('no recycle bin API at ' + base)
+            continue
+          }
+          apiBase = base
+          return { ok: response.ok, status: response.status, data: await response.json() }
+        } catch (error) {
+          lastError = error
+        }
+      }
+      // A transient network failure stays retryable; only a documented miss
+      // (HTML instead of JSON) means this profile really has no Host half.
+      if (hostMissing) apiUnavailable = true
+      throw lastError || new Error('network error')
+    }
+
+    const postJson = (path, body) => api(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body || {}),
+    })
+
+    /** Whether the Host half answered at least once during this page's life. */
+    function binAvailable() {
+      return !apiUnavailable
+    }
 
     // ── Styles ─────────────────────────────────────────────────────────────
     const STYLE = `
@@ -208,12 +338,13 @@ window.__ModuleLoader__.load({
 .ows-foot {
   flex: none;
   display: flex;
+  align-items: center;
   gap: 6px;
   padding: 8px 10px 10px;
 }
 
 .ows-btn {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   height: 30px;
   padding: 0 10px;
@@ -229,6 +360,13 @@ window.__ModuleLoader__.load({
   white-space: nowrap;
 }
 
+/* The open button is the one that carries a label, so it takes the slack and
+   the three icon buttons beside it stay at their intrinsic width. */
+.ows-btn--open {
+  flex: 1 1 auto;
+  text-align: left;
+}
+
 .ows-btn--primary {
   border-color: transparent;
   background: var(--dsw-alias-brand-primary);
@@ -236,7 +374,29 @@ window.__ModuleLoader__.load({
   font-weight: 500;
 }
 
-.ows-btn--icon { flex: 0 0 auto; }
+.ows-btn--icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 30px;
+  padding: 0;
+}
+
+/* The recycle-bin button carries a count, so it needs to grow past the square
+   icon width when there is something to report. */
+.ows-btn--count {
+  width: auto;
+  min-width: 30px;
+  padding: 0 7px;
+}
+
+.ows-btn__count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
 
 .ows-btn:disabled {
   opacity: 0.45;
@@ -252,6 +412,300 @@ window.__ModuleLoader__.load({
   .ows-btn:not(:disabled):not(.ows-btn--primary):hover {
     background: var(--dsw-alias-interactive-bg-hover);
   }
+}
+
+/* ── Context menu ─────────────────────────────────────────────────────── */
+
+.ows-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 160px;
+  max-width: 260px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-elevated, var(--dsw-alias-bg-primary));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  font-family: var(--dsw-font-family);
+}
+
+.ows-menu__item {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ows-menu__item--danger { color: var(--dsw-alias-state-error-primary, #d9534f); }
+
+@media (hover: hover) {
+  .ows-menu__item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+.ows-menu__sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--dsw-alias-border-l1);
+}
+
+/* ── Recycle bin ──────────────────────────────────────────────────────── */
+
+.ows-bin {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.35);
+  font-family: var(--dsw-font-family);
+}
+
+.ows-bin__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(70vh, 620px);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-elevated, var(--dsw-alias-bg-primary));
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+.ows-bin__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.ows-bin__head-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ows-bin__head-count {
+  flex: none;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ows-bin__close {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .ows-bin__close:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+/* The list is the rubber-band surface: a pointer drag that starts on the
+   backdrop (not on a row) draws a marquee and selects the rows it crosses. */
+.ows-bin__list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 90px;
+  overflow: auto;
+  padding: 4px 0;
+  touch-action: none;
+}
+
+.ows-bin__marquee {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+  pointer-events: none;
+}
+
+.ows-bin__row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  cursor: default;
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .ows-bin__row:hover { background: var(--dsw-alias-interactive-bg-hover); }
+}
+
+.ows-bin__row--picked { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); }
+
+.ows-bin__check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
+.ows-bin__badge {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--dsw-alias-bg-secondary, rgba(127, 127, 127, 0.14));
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.ows-bin__body { flex: 1 1 auto; min-width: 0; }
+
+.ows-bin__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.ows-bin__path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  direction: rtl;
+  text-align: left;
+}
+
+.ows-bin__when {
+  flex: none;
+  font-size: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ows-bin__empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ows-bin__foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.ows-bin__spacer { flex: 1 1 auto; }
+
+.ows-bin__hint {
+  flex: none;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ows-bin__error {
+  flex: none;
+  padding: 0 14px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--dsw-alias-state-error-primary, #d9534f);
+}
+
+/* ── Confirm dialog (nested above the bin) ────────────────────────────── */
+
+.ows-confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.ows-confirm__panel {
+  width: min(400px, 100%);
+  padding: 16px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-elevated, var(--dsw-alias-bg-primary));
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.32);
+  font-family: var(--dsw-font-family);
+}
+
+.ows-confirm__title {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.ows-confirm__body {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.ows-confirm__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.ows-confirm__option input { margin: 2px 0 0; accent-color: var(--dsw-alias-brand-primary); }
+
+.ows-confirm__hint {
+  margin: 0 0 12px 22px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.ows-confirm__foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ows-btn--danger {
+  border-color: transparent;
+  background: var(--dsw-alias-state-error-primary, #d9534f);
+  color: #ffffff;
+  font-weight: 500;
 }
 
 .ows-error {
@@ -385,6 +839,9 @@ window.__ModuleLoader__.load({
       // keep selecting; the second click of a double click activates, so the
       // row the user pointed at is the one that opens.
       const onActivate = props.onActivate
+      // Right click support. Fires with the index of the row under the pointer
+      // and the raw event, so the caller can place its own menu.
+      const onItemContextMenu = props.onItemContextMenu
       const ariaLabel = props.ariaLabel || 'Option wheel'
 
       const rootRef = useRef(null)
@@ -534,6 +991,10 @@ window.__ModuleLoader__.load({
       }, [applyTarget])
 
       const handlePointerDown = useCallback((event) => {
+        // Right and middle presses belong to the context menu, not to the
+        // wheel: treating them as clicks would leave the double-click window
+        // armed and open a session on the next left click.
+        if (event.button !== 0) return
         if (!cfgRef.current.draggable || cfgRef.current.count === 0) return
         dragRef.current = { y: event.clientY, start: targetRef.current, id: event.pointerId }
         dragMovedRef.current = false
@@ -627,6 +1088,25 @@ window.__ModuleLoader__.load({
         applyTarget(Math.round(targetRef.current) + delta, true)
       }, [applyTarget, activate, centredIndex, onActivate])
 
+      // Right click on a row. The row under the pointer is the target, not the
+      // centred one: a context menu has to act on what the user pointed at. The
+      // wheel snaps to that row afterwards so the selection and the menu agree.
+      const handleContextMenu = useCallback((index, event) => {
+        if (typeof onItemContextMenu !== 'function') return
+        event.preventDefault()
+        event.stopPropagation()
+        const cfg = cfgRef.current
+        if (cfg.count === 0) return
+        const cur = targetRef.current
+        let d = index - (((cur % cfg.count) + cfg.count) % cfg.count)
+        if (cfg.loop && cfg.count > 1) {
+          if (d > cfg.count / 2) d -= cfg.count
+          else if (d < -cfg.count / 2) d += cfg.count
+        }
+        applyTarget(cur + d, true)
+        onItemContextMenu(index, event)
+      }, [applyTarget, onItemContextMenu])
+
       useEffect(() => {
         applyTarget(targetRef.current, false)
       }, [items, fontSize, spacing, curve, tilt, blur, fade, minOpacity, side, loop, smoothing, applyTarget])
@@ -656,6 +1136,7 @@ window.__ModuleLoader__.load({
           'aria-selected': selectedIndex === index,
           className: 'ows-wheel__item' + (selectedIndex === index ? ' ows-wheel__item--selected' : ''),
           onClick: () => handleItemClick(index),
+          onContextMenu: (event) => handleContextMenu(index, event),
         }, label, status ? h('span', { className: 'ows-dot ows-dot--' + status }) : null)
       })
 
@@ -702,6 +1183,371 @@ window.__ModuleLoader__.load({
       return base !== '' ? base : workspace.path
     }
 
+    // ── Context menu ───────────────────────────────────────────────────────
+
+    /**
+     * A small self-drawn menu.
+     *
+     * The Host's own `contextMenus` service keys contributions on a target type
+     * (`session`, `workspace`, ...), which only works for rows the shipped UI
+     * renders. These rows are plain divs inside our wheel, so the menu is drawn
+     * here instead — that also lets the workspace entry say "and its N
+     * sessions", which a generic contribution could not.
+     *
+     * Positioned `fixed` so an ancestor's `overflow: hidden` cannot clip it.
+     */
+    function ContextMenu(props) {
+      const items = props.items || []
+      const x = props.x
+      const y = props.y
+      const onClose = props.onClose
+      const menuRef = useRef(null)
+      const [pos, setPos] = useState({ left: x, top: y })
+
+      // Keep the menu inside the viewport: measure once after mount and flip
+      // when it would overflow, rather than guessing the panel size.
+      useEffect(() => {
+        const el = menuRef.current
+        if (!el) return
+        const rect = el.getBoundingClientRect()
+        const margin = 6
+        let left = x
+        let top = y
+        if (left + rect.width > window.innerWidth - margin) left = Math.max(margin, window.innerWidth - rect.width - margin)
+        if (top + rect.height > window.innerHeight - margin) top = Math.max(margin, window.innerHeight - rect.height - margin)
+        setPos({ left, top })
+      }, [x, y])
+
+      // Dismiss on outside press, Escape, scroll and resize. `pointerdown` in
+      // the capture phase beats the wheel's own pointer handling, so clicking a
+      // row behind the menu closes it instead of also moving the wheel.
+      useEffect(() => {
+        const onPointerDown = (event) => {
+          const el = menuRef.current
+          if (el && el.contains(event.target)) return
+          onClose()
+        }
+        const onKeyDown = (event) => { if (event.key === 'Escape') onClose() }
+        document.addEventListener('pointerdown', onPointerDown, true)
+        document.addEventListener('keydown', onKeyDown, true)
+        window.addEventListener('blur', onClose)
+        window.addEventListener('resize', onClose)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          document.removeEventListener('keydown', onKeyDown, true)
+          window.removeEventListener('blur', onClose)
+          window.removeEventListener('resize', onClose)
+        }
+      }, [onClose])
+
+      const rows = []
+      items.forEach((item, index) => {
+        if (item.separatorBefore && rows.length > 0) {
+          rows.push(h('div', { key: 'sep-' + index, className: 'ows-menu__sep' }))
+        }
+        rows.push(h('button', {
+          key: 'item-' + index,
+          type: 'button',
+          className: 'ows-menu__item' + (item.danger ? ' ows-menu__item--danger' : ''),
+          title: item.title || item.label,
+          onClick: () => { onClose(); item.run() },
+        }, item.label))
+      })
+
+      return h('div', {
+        ref: menuRef,
+        className: 'ows-menu',
+        role: 'menu',
+        style: { left: pos.left + 'px', top: pos.top + 'px' },
+        onContextMenu: (event) => { event.preventDefault() },
+      }, rows)
+    }
+
+    // ── Recycle bin ────────────────────────────────────────────────────────
+
+    /** `2026-12-08T04:19:00.000Z` → `12-08 12:19`, or an empty string. */
+    function shortWhen(iso) {
+      if (typeof iso !== 'string' || iso === '') return ''
+      const date = new Date(iso)
+      if (Number.isNaN(date.getTime())) return ''
+      const pad = (value) => String(value).padStart(2, '0')
+      return pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+        + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+    }
+
+    /**
+     * The recycle bin.
+     *
+     * Two selection modes, because the list is meant to be worked on in bulk:
+     * a per-row checkbox for a precise pick, and a rubber band for "all of
+     * these". The band only starts on the list's own background, so dragging a
+     * scrollbar or grabbing a row does not accidentally select things.
+     */
+    function RecycleBin(props) {
+      const t = props.t
+      const entries = props.entries
+      const loading = props.loading
+      const error = props.error
+      const onClose = props.onClose
+      const onRestore = props.onRestore
+      const onPurge = props.onPurge
+      const onClear = props.onClear
+
+      const listRef = useRef(null)
+      const [picked, setPicked] = useState(() => new Set())
+      const [marquee, setMarquee] = useState(null)
+      const [confirming, setConfirming] = useState(false)
+      const [deleteData, setDeleteData] = useState(false)
+      const dragRef = useRef(null)
+      const suppressRowClickRef = useRef(false)
+
+      // Drop ids that left the list, so a refresh after a restore cannot leave
+      // a stale id behind that would make "restore selected" throw.
+      useEffect(() => {
+        const live = new Set(entries.map((entry) => entry.id))
+        setPicked((previous) => {
+          let changed = false
+          const next = new Set()
+          previous.forEach((id) => {
+            if (live.has(id)) next.add(id)
+            else changed = true
+          })
+          return changed ? next : previous
+        })
+      }, [entries])
+
+      useEffect(() => {
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          if (confirming) { setConfirming(false); return }
+          onClose()
+        }
+        document.addEventListener('keydown', onKeyDown)
+        return () => document.removeEventListener('keydown', onKeyDown)
+      }, [confirming, onClose])
+
+      const toggle = useCallback((id) => {
+        setPicked((previous) => {
+          const next = new Set(previous)
+          if (next.has(id)) next.delete(id)
+          else next.add(id)
+          return next
+        })
+      }, [])
+
+      // ── Rubber band ────────────────────────────────────────────────────
+      //
+      // Coordinates are client-space and the band is drawn relative to the list,
+      // so the rectangle stays glued to the content while the list scrolls
+      // (the drag itself is short enough that scrolling mid-band is not a case
+      // worth supporting).
+      const onListPointerDown = useCallback((event) => {
+        if (event.button !== 0) return
+        // The checkbox keeps its own click behaviour; everything else in the
+        // list is a valid band origin. A plain click still reaches the row,
+        // because the band only takes over after the pointer has moved.
+        if (event.target && event.target.type === 'checkbox') return
+        const list = listRef.current
+        if (!list) return
+        // Keep receiving moves even when the pointer leaves the list, so a band
+        // dragged past the panel edge still tracks and still ends cleanly.
+        try {
+          list.setPointerCapture(event.pointerId)
+        } catch {
+          /* capture is an optimisation; the band works without it */
+        }
+        dragRef.current = {
+          x0: event.clientX,
+          y0: event.clientY,
+          additive: event.shiftKey,
+          origin: new Set(event.shiftKey ? picked : []),
+          active: false,
+        }
+        setMarquee(null)
+      }, [picked])
+
+      const onListPointerMove = useCallback((event) => {
+        const drag = dragRef.current
+        const list = listRef.current
+        if (!drag || !list) return
+        const dx = event.clientX - drag.x0
+        const dy = event.clientY - drag.y0
+        // A few pixels of slop keeps a plain click on empty space from wiping
+        // the selection.
+        if (!drag.active && Math.abs(dx) < 4 && Math.abs(dy) < 4) return
+        drag.active = true
+        const box = list.getBoundingClientRect()
+        const left = Math.min(drag.x0, event.clientX)
+        const top = Math.min(drag.y0, event.clientY)
+        const right = Math.max(drag.x0, event.clientX)
+        const bottom = Math.max(drag.y0, event.clientY)
+        setMarquee({
+          left: left - box.left,
+          top: top - box.top + list.scrollTop,
+          width: right - left,
+          height: bottom - top,
+        })
+        const next = new Set(drag.origin)
+        const rows = list.querySelectorAll('[data-bin-id]')
+        rows.forEach((row) => {
+          const rect = row.getBoundingClientRect()
+          const hit = rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top
+          if (hit) next.add(row.getAttribute('data-bin-id'))
+        })
+        setPicked(next)
+      }, [])
+
+      const onListPointerUp = useCallback(() => {
+        const drag = dragRef.current
+        dragRef.current = null
+        setMarquee(null)
+        // A band that happens to end on a row still delivers a click to it. Mark
+        // the gesture so that click does not toggle the row the user just
+        // selected with the band.
+        if (drag && drag.active) suppressRowClickRef.current = true
+      }, [])
+
+      const pickedEntries = entries.filter((entry) => picked.has(entry.id))
+      const allPicked = entries.length > 0 && pickedEntries.length === entries.length
+      const canDeleteData = pickedEntries.some((entry) => entry.kind === 'workspace' || entry.kind === 'session')
+
+      const rows = entries.map((entry) => {
+        const id = entry.id
+        const isPicked = picked.has(id)
+        return h('div', {
+          key: id,
+          className: 'ows-bin__row' + (isPicked ? ' ows-bin__row--picked' : ''),
+          'data-bin-id': id,
+          onClick: (event) => {
+            if (event.target && event.target.type === 'checkbox') return
+            if (suppressRowClickRef.current) {
+              suppressRowClickRef.current = false
+              return
+            }
+            toggle(id)
+          },
+        },
+        h('input', {
+          type: 'checkbox',
+          className: 'ows-bin__check',
+          checked: isPicked,
+          onChange: () => toggle(id),
+          'aria-label': entry.label,
+        }),
+        h('span', { className: 'ows-bin__badge' },
+          entry.kind === 'workspace' ? t('kindWorkspace') : t('kindSession')),
+        h('div', { className: 'ows-bin__body' },
+          h('div', { className: 'ows-bin__label', title: entry.label }, entry.label),
+          entry.path ? h('div', { className: 'ows-bin__path', title: entry.path }, entry.path) : null),
+        h('span', { className: 'ows-bin__when' }, shortWhen(entry.deletedAt)))
+      })
+
+      const head = h('div', { className: 'ows-bin__head' },
+        h('span', { className: 'ows-bin__head-title' }, t('binTitle')),
+        h('span', { className: 'ows-bin__head-count' }, String(entries.length)),
+        h('button', {
+          type: 'button',
+          className: 'ows-bin__close',
+          title: t('close'),
+          'aria-label': t('close'),
+          onClick: onClose,
+        }, '\u00d7'))
+
+      const list = h('div', {
+        ref: listRef,
+        className: 'ows-bin__list',
+        onPointerDown: onListPointerDown,
+        onPointerMove: onListPointerMove,
+        onPointerUp: onListPointerUp,
+        onPointerCancel: onListPointerUp,
+      },
+      marquee ? h('div', {
+        className: 'ows-bin__marquee',
+        style: {
+          left: marquee.left + 'px',
+          top: marquee.top + 'px',
+          width: marquee.width + 'px',
+          height: marquee.height + 'px',
+        },
+      }) : null,
+      loading && entries.length === 0
+        ? h('div', { className: 'ows-bin__empty' }, '\u2026')
+        : entries.length === 0
+          ? h('div', { className: 'ows-bin__empty' }, t('binEmpty'))
+          : rows)
+
+      const foot = h('div', { className: 'ows-bin__foot' },
+        h('button', {
+          type: 'button',
+          className: 'ows-btn',
+          disabled: entries.length === 0,
+          onClick: () => {
+            setPicked(allPicked ? new Set() : new Set(entries.map((entry) => entry.id)))
+          },
+        }, allPicked ? t('deselectAll') : t('selectAll')),
+        h('span', { className: 'ows-bin__spacer' }),
+        h('span', { className: 'ows-bin__hint' },
+          pickedEntries.length > 0 ? t('selectedCount').replace('{n}', String(pickedEntries.length)) : t('noneSelected')),
+        h('button', {
+          type: 'button',
+          className: 'ows-btn',
+          disabled: pickedEntries.length === 0,
+          onClick: () => { onRestore(pickedEntries.map((entry) => entry.id)) },
+        }, t('restore')),
+        h('button', {
+          type: 'button',
+          className: 'ows-btn ows-btn--danger',
+          disabled: pickedEntries.length === 0,
+          onClick: () => { setDeleteData(false); setConfirming(true) },
+        }, t('purge')))
+
+      const confirmPanel = !confirming ? null : h('div', {
+        className: 'ows-confirm',
+        onPointerDown: (event) => { if (event.target === event.currentTarget) setConfirming(false) },
+      },
+      h('div', { className: 'ows-confirm__panel', role: 'dialog', 'aria-modal': 'true' },
+        h('h2', { className: 'ows-confirm__title' }, t('confirmPurgeTitle')),
+        h('p', { className: 'ows-confirm__body' },
+          pickedEntries.length === 1
+            ? t('confirmPurgeBodyOne')
+            : t('confirmPurgeBody').replace('{n}', String(pickedEntries.length))),
+        canDeleteData
+          ? h('label', { className: 'ows-confirm__option' },
+            h('input', {
+              type: 'checkbox',
+              checked: deleteData,
+              onChange: (event) => setDeleteData(event.target.checked),
+            }),
+            h('span', null, t('deleteDataOption')))
+          : null,
+        canDeleteData ? h('p', { className: 'ows-confirm__hint' }, t('deleteDataHint')) : null,
+        h('div', { className: 'ows-confirm__foot' },
+          h('button', {
+            type: 'button',
+            className: 'ows-btn',
+            onClick: () => setConfirming(false),
+          }, t('cancel')),
+          h('button', {
+            type: 'button',
+            className: 'ows-btn ows-btn--danger',
+            onClick: () => {
+              setConfirming(false)
+              onPurge(pickedEntries.map((entry) => entry.id), deleteData)
+            },
+          }, t('confirm')))))
+
+      return h('div', {
+        className: 'ows-bin',
+        onPointerDown: (event) => { if (event.target === event.currentTarget) onClose() },
+      },
+      h('div', { className: 'ows-bin__panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('binTitle') },
+        head,
+        error ? h('div', { className: 'ows-bin__error' }, error) : null,
+        list,
+        foot),
+      confirmPanel)
+    }
+
     function OptionWheelRegion(props) {
       const ctx = props.context
       const t = useText(ctx)
@@ -713,6 +1559,13 @@ window.__ModuleLoader__.load({
 
       const [error, setError] = useState('')
       const [busy, setBusy] = useState(false)
+
+      // ── Recycle bin state ──────────────────────────────────────────────
+      const [menu, setMenu] = useState(null)
+      const [binOpen, setBinOpen] = useState(false)
+      const [binEntries, setBinEntries] = useState([])
+      const [binLoading, setBinLoading] = useState(false)
+      const [binError, setBinError] = useState('')
 
       // ── Data ───────────────────────────────────────────────────────────
       const workspaceSnapshot = typeof useWorkspaces === 'function'
@@ -743,6 +1596,7 @@ window.__ModuleLoader__.load({
         return items.map((workspace) => ({
           workspaceId: workspace.workspaceId,
           label: folderLabel(workspace),
+          path: typeof workspace.path === 'string' ? workspace.path : '',
           sessionIds: Array.isArray(workspace.sessionIds) ? workspace.sessionIds : [],
         }))
       }, [workspaceSnapshot])
@@ -925,6 +1779,176 @@ window.__ModuleLoader__.load({
         openSession(pendingSession.id)
       }, [pendingSession, openSession])
 
+      // ── New session ────────────────────────────────────────────────────
+      //
+      // `startSession` opens the Workspace's reusable blank draft, which is what
+      // the shipped "new session" button does — the difference is the explicit
+      // workspaceId, so the session lands in the folder the wheel points at
+      // rather than in whatever was last used.
+      const newSession = useCallback(async () => {
+        let uiWorkspace = null
+        try {
+          uiWorkspace = ctx.get('uiWorkspace')
+        } catch {
+          uiWorkspace = null
+        }
+        if (!uiWorkspace || typeof uiWorkspace.startSession !== 'function') {
+          setError(resolveText(ctx, 'openFailed'))
+          return
+        }
+        // `startSession` is asynchronous: without awaiting it a rejection (or a
+        // Host-side refusal) would be invisible and the button would look dead.
+        try {
+          const workspaceId = activeFolder ? activeFolder.workspaceId : undefined
+          await uiWorkspace.startSession(workspaceId)
+          setError('')
+        } catch (reason) {
+          console.error('[option-wheel-sidebar] new session failed:', reason)
+          setError(resolveText(ctx, 'openFailed'))
+        }
+      }, [ctx, activeFolder])
+
+      // ── Recycle bin plumbing ───────────────────────────────────────────
+
+      const refreshBin = useCallback(async () => {
+        setBinLoading(true)
+        try {
+          const result = await api('/bin')
+          if (!result.ok || !result.data || result.data.ok !== true) {
+            setBinError(resolveText(ctx, 'binFailed'))
+            return
+          }
+          const entries = Array.isArray(result.data.entries) ? result.data.entries : []
+          setBinEntries(entries)
+          setBinError('')
+        } catch (reason) {
+          // A missing Host half is a normal state for a profile that only loads
+          // the Client bundle; it must not look like a crash.
+          console.error('[option-wheel-sidebar] recycle bin unavailable:', reason)
+          setBinEntries([])
+          setBinError('')
+        } finally {
+          setBinLoading(false)
+        }
+      }, [ctx])
+
+      // The badge needs a count as soon as the region mounts, and again after
+      // every mutation.
+      useEffect(() => { void refreshBin() }, [refreshBin])
+
+      /** Move one workspace (and its sessions) or one session into the bin. */
+      const moveToBin = useCallback(async (entry) => {
+        setError('')
+        try {
+          let workspaces = null
+          let uiWorkspace = null
+          try {
+            workspaces = ctx.get('workspaces')
+            uiWorkspace = ctx.get('uiWorkspace')
+          } catch {
+            workspaces = null
+            uiWorkspace = null
+          }
+
+          // Record first, act second. If archiving or deleting then fails the
+          // row stays in the bin and "restore" is a no-op — better than losing
+          // the row with no way back.
+          const added = await postJson('/bin/add', { entries: [entry] })
+          if (!added.ok || !added.data || added.data.ok !== true) {
+            setError(resolveText(ctx, 'binFailed'))
+            return
+          }
+
+          if (entry.kind === 'workspace') {
+            if (workspaces && typeof workspaces.delete === 'function') {
+              await workspaces.delete(entry.refId)
+            }
+          } else if (uiWorkspace && typeof uiWorkspace.archiveSession === 'function') {
+            await uiWorkspace.archiveSession(entry.refId, { stopActivity: true })
+          }
+
+          if (entry.kind === 'workspace' && activeFolder && activeFolder.workspaceId === entry.refId) {
+            setFolderIndex(null)
+            setPendingFolderIndex(null)
+          }
+          if (entry.kind === 'session' && pendingSessionId === entry.refId) {
+            setPendingSessionId(undefined)
+          }
+          await refreshBin()
+        } catch (reason) {
+          console.error('[option-wheel-sidebar] move to bin failed:', reason)
+          setError(resolveText(ctx, 'binFailed'))
+        }
+      }, [ctx, activeFolder, pendingSessionId, refreshBin])
+
+      const restoreEntries = useCallback(async (ids) => {
+        if (ids.length === 0) return
+        setBinError('')
+        try {
+          const result = await postJson('/bin/restore', { ids })
+          if (!result.ok || !result.data || result.data.ok !== true) {
+            setBinError(resolveText(ctx, 'restoreFailed'))
+            return
+          }
+          // Unarchiving is a Client-side call the Host half cannot make on the
+          // UI's behalf for the session rows the wheels read.
+          let uiWorkspace = null
+          try {
+            uiWorkspace = ctx.get('uiWorkspace')
+          } catch {
+            uiWorkspace = null
+          }
+          const restored = Array.isArray(result.data.restored) ? result.data.restored : []
+          if (uiWorkspace && typeof uiWorkspace.unarchiveSession === 'function') {
+            for (const item of restored) {
+              if (!item || item.kind !== 'session' || !item.refId) continue
+              try {
+                await uiWorkspace.unarchiveSession(item.refId)
+              } catch (reason) {
+                console.error('[option-wheel-sidebar] unarchive failed:', reason)
+              }
+            }
+          }
+          setFolderIndex(null)
+          setPendingFolderIndex(null)
+          await refreshBin()
+        } catch (reason) {
+          console.error('[option-wheel-sidebar] restore failed:', reason)
+          setBinError(resolveText(ctx, 'restoreFailed'))
+        }
+      }, [ctx, refreshBin])
+
+      const purgeEntries = useCallback(async (ids, deleteFiles) => {
+        if (ids.length === 0) return
+        setBinError('')
+        try {
+          const result = await postJson('/bin/purge', { ids, deleteFiles: deleteFiles === true })
+          if (!result.ok || !result.data || result.data.ok !== true) {
+            setBinError(resolveText(ctx, 'purgeFailed'))
+            return
+          }
+          await refreshBin()
+        } catch (reason) {
+          console.error('[option-wheel-sidebar] purge failed:', reason)
+          setBinError(resolveText(ctx, 'purgeFailed'))
+        }
+      }, [refreshBin])
+
+      const clearBin = useCallback(async () => {
+        setBinError('')
+        try {
+          const result = await postJson('/bin/empty', {})
+          if (!result.ok || !result.data || result.data.ok !== true) {
+            setBinError(resolveText(ctx, 'purgeFailed'))
+            return
+          }
+          await refreshBin()
+        } catch (reason) {
+          console.error('[option-wheel-sidebar] empty bin failed:', reason)
+          setBinError(resolveText(ctx, 'purgeFailed'))
+        }
+      }, [refreshBin])
+
       // ── Render ─────────────────────────────────────────────────────────
       if (!wide) {
         return h('button', {
@@ -972,6 +1996,47 @@ window.__ModuleLoader__.load({
             shift: '-4%',
             ariaLabel: t('foldersLabel'),
             onChange: (index) => { setPendingFolderIndex(index) },
+            onItemContextMenu: (index, event) => {
+              const folder = folders[index]
+              if (!folder) return
+              const count = sessionsOf(folder.sessionIds).length
+              setMenu({
+                x: event.clientX,
+                y: event.clientY,
+                items: [
+                  {
+                    label: t('newSessionHere'),
+                    run: () => {
+                      let uiWorkspace = null
+                      try {
+                        uiWorkspace = ctx.get('uiWorkspace')
+                      } catch {
+                        uiWorkspace = null
+                      }
+                      if (uiWorkspace && typeof uiWorkspace.startSession === 'function') {
+                        uiWorkspace.startSession(folder.workspaceId)
+                      }
+                    },
+                  },
+                  {
+                    label: count > 0
+                      ? t('moveToBinWithCount').replace('{n}', String(count))
+                      : t('moveToBin'),
+                    danger: true,
+                    separatorBefore: true,
+                    run: () => {
+                      void moveToBin({
+                        kind: 'workspace',
+                        refId: folder.workspaceId,
+                        label: folder.label,
+                        path: folder.path,
+                        sessionIds: folder.sessionIds,
+                      })
+                    },
+                  },
+                ],
+              })
+            },
           })
           : h('div', { className: 'ows-empty' }, t('noWorkspaces')))
 
@@ -1005,16 +2070,46 @@ window.__ModuleLoader__.load({
                 const summary = activeSessions[index]
                 if (summary) openSession(summary.id)
               },
+              onItemContextMenu: (index, event) => {
+                const summary = activeSessions[index]
+                if (!summary) return
+                setMenu({
+                  x: event.clientX,
+                  y: event.clientY,
+                  items: [
+                    {
+                      label: t('menuOpen'),
+                      run: () => openSession(summary.id),
+                    },
+                    {
+                      label: t('moveToBin'),
+                      danger: true,
+                      separatorBefore: true,
+                      run: () => {
+                        void moveToBin({
+                          kind: 'session',
+                          refId: summary.id,
+                          label: summary.displayTitle || summary.id,
+                          path: '',
+                          sessionIds: [summary.id],
+                        })
+                      },
+                    },
+                  ],
+                })
+              },
             }))
 
       const openLabel = pendingSession
         ? t('open') + ' · ' + (pendingSession.displayTitle || pendingSession.id)
         : t('open')
 
+      // One row, four actions, in the order they get used: open what the wheel
+      // points at, then the two creation entries, then the bin.
       const foot = h('div', { className: 'ows-foot' },
         h('button', {
           type: 'button',
-          className: 'ows-btn ows-btn--primary',
+          className: 'ows-btn ows-btn--open ows-btn--primary',
           disabled: !pendingSession,
           title: openLabel,
           onClick: () => { if (pendingSession) openSession(pendingSession.id) },
@@ -1023,18 +2118,69 @@ window.__ModuleLoader__.load({
           type: 'button',
           className: 'ows-btn ows-btn--icon',
           disabled: busy,
-          title: t('addWorkspace'),
-          'aria-label': t('addWorkspace'),
+          title: t('newWorkspace'),
+          'aria-label': t('newWorkspace'),
           onClick: () => { void addWorkspace() },
-        }, '+'))
+        }, '+'),
+        h('button', {
+          type: 'button',
+          className: 'ows-btn ows-btn--icon',
+          disabled: !hasWorkspaces,
+          title: t('newSession'),
+          'aria-label': t('newSession'),
+          onClick: newSession,
+        }, h('svg', {
+          viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': true,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round',
+        },
+        h('path', { d: 'M20 14.5a2.5 2.5 0 0 1-2.5 2.5H8l-4 3V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5z' }),
+        h('path', { d: 'M12 8.6v5M9.5 11.1h5' }))),
+        h('button', {
+          type: 'button',
+          className: 'ows-btn ows-btn--icon ows-btn--count',
+          title: t('binTitle'),
+          'aria-label': t('binTitle') + ' (' + binEntries.length + ')',
+          onClick: () => { setBinOpen(true); void refreshBin() },
+        }, h('svg', {
+          viewBox: '0 0 24 24', width: 15, height: 15, 'aria-hidden': true,
+          fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round',
+        },
+        h('path', { d: 'M4 7h16M9.5 7V4.8h5V7M6.5 7l1 12.2h9l1-12.2' }),
+        h('path', { d: 'M10.4 10.6v5.4M13.6 10.6v5.4' })),
+        binEntries.length > 0
+          ? h('span', { className: 'ows-btn__count' }, String(binEntries.length))
+          : null))
 
       const errorRow = error ? h('div', { className: 'ows-error' }, error) : null
+
+      // The context menu is rendered here rather than in an overlay slot: it is
+      // positioned from pointer coordinates and has to close together with the
+      // region it belongs to.
+      const menuNode = menu ? h(ContextMenu, {
+        x: menu.x,
+        y: menu.y,
+        items: menu.items,
+        onClose: () => setMenu(null),
+      }) : null
+
+      const binNode = binOpen ? h(RecycleBin, {
+        t,
+        entries: binEntries,
+        loading: binLoading,
+        error: binError,
+        onClose: () => setBinOpen(false),
+        onRestore: (ids) => { void restoreEntries(ids) },
+        onPurge: (ids, deleteFiles) => { void purgeEntries(ids, deleteFiles) },
+        onClear: () => { void clearBin() },
+      }) : null
 
       return h('div', { className: 'ows-root', onKeyDown: handleRootKeyDown },
         head,
         h('div', { className: 'ows-wheels' }, folderColumn, sessionColumn),
         errorRow,
-        foot)
+        foot,
+        menuNode,
+        binNode)
     }
 
     // ── Apply ──────────────────────────────────────────────────────────────

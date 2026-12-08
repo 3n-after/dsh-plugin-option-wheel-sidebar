@@ -2,7 +2,7 @@
   "name": "dsh-plugin-option-wheel-sidebar",
   "version": "1.0.0",
   "private": true,
-  "description": "Two-level OptionWheel that replaces the sidebar workspace/session list.",
+  "description": "Two-level OptionWheel that replaces the sidebar workspace/session list, with a recycle bin.",
   "type": "module",
   "exports": {
     ".": "./index.js",
@@ -12,12 +12,16 @@
   },
   "files": [
     "index.js",
+    "lib",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
     "icon.svg"
   ],
+  "scripts": {
+    "test": "node --test test/"
+  },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {
