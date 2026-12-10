@@ -14,11 +14,14 @@ import test from 'node:test'
 
 const ORIGIN = 'http://127.0.0.1:1234'
 
-function makeRequest({ method = 'GET', body, origin, remote = '127.0.0.1' } = {}) {
+function makeRequest({ method = 'GET', body, origin, cookie, remote = '127.0.0.1' } = {}) {
   const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body), 'utf8')]
+  const headers = {}
+  if (origin !== undefined) headers.origin = origin
+  if (cookie !== undefined) headers.cookie = cookie
   return {
     method,
-    headers: origin === undefined ? {} : { origin },
+    headers,
     socket: { remoteAddress: remote },
     async *[Symbol.asyncIterator]() {
       for (const chunk of chunks) yield chunk
@@ -65,6 +68,7 @@ async function boot(options = {}) {
       if (key === 'workspaceRegistry') return options.registry
       return undefined
     },
+    ...(options.connection !== undefined ? { connection: options.connection } : {}),
     inject(deps, callback) {
       callback({
         effect(fn) {
@@ -275,4 +279,74 @@ test('wrong methods are rejected with 405', async () => {
   const { call } = await boot()
   const res = await call('/bin/add', makeRequest({ method: 'GET' }))
   assert.equal(res.statusCode, 405)
+})
+
+// ── DSH connection trust fence ────────────────────────────────────────────
+// requestRejection is the service DSH exposes to gate a route with its
+// Host/Origin trust checks plus browser-session authentication. These tests
+// use a stand-in that returns a rejection for requests without a cookie.
+
+/** Fake connection: admits only requests carrying a valid-looking cookie. */
+function authConnection({ rejection = 401 } = {}) {
+  return {
+    requestRejection(req) {
+      const cookie = String(req.headers.cookie ?? '')
+      return cookie.includes('dsh-auth-') ? undefined : rejection
+    },
+  }
+}
+
+test('an unauthenticated read is refused by the DSH trust fence', async () => {
+  const { call } = await boot({ connection: authConnection() })
+  const res = await call('/bin', makeRequest())
+  assert.equal(res.statusCode, 401)
+  assert.equal(res.json.error.code, 'UNAUTHORIZED')
+})
+
+test('an authenticated read reaches the handler', async () => {
+  const { call } = await boot({ connection: authConnection() })
+  const res = await call('/bin', makeRequest({ cookie: 'dsh-auth-abc=valid' }))
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json, { ok: true, entries: [] })
+})
+
+test('a 403 from the trust fence is preserved', async () => {
+  const { call } = await boot({ connection: authConnection({ rejection: 403 }) })
+  const res = await call('/bin', makeRequest())
+  assert.equal(res.statusCode, 403)
+  assert.equal(res.json.error.code, 'FORBIDDEN')
+})
+
+test('an unauthenticated write is refused even with the right origin', async () => {
+  const { call } = await boot({ connection: authConnection() })
+  const res = await call('/bin/add', makeRequest({
+    method: 'POST',
+    origin: ORIGIN,
+    body: { entries: [{ kind: 'session', refId: 'x' }] },
+  }))
+  assert.equal(res.statusCode, 401)
+  assert.equal(res.json.error.code, 'UNAUTHORIZED')
+})
+
+test('all five routes are gated by the trust fence', async () => {
+  const { call } = await boot({ connection: authConnection() })
+  const cases = [
+    ['/bin', {}],
+    ['/bin/add', { method: 'POST', body: { entries: [{ kind: 'session', refId: 'x' }] } }],
+    ['/bin/restore', { method: 'POST', body: { ids: ['x'] } }],
+    ['/bin/purge', { method: 'POST', body: { ids: ['x'] } }],
+    ['/bin/empty', { method: 'POST', body: {} }],
+  ]
+  for (const [path, request] of cases) {
+    const res = await call(path, makeRequest(request))
+    assert.equal(res.statusCode, 401, `${path} should require DSH authentication`)
+  }
+})
+
+test('a runtime without the connection service keeps the manual checks', async () => {
+  // No `connection` on ctx: the plugin falls back to loopback/origin checks.
+  const { call } = await boot()
+  const res = await call('/bin', makeRequest())
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json, { ok: true, entries: [] })
 })

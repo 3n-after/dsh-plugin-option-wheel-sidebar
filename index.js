@@ -95,7 +95,46 @@ function originAllowed(req, origin) {
   return header === origin
 }
 
+/**
+ * The composition's connection service, typed locally: the full contract lives
+ * in @deepseek-ai/dsh-client-connection. This is the same service the built-in
+ * plugins use to gate their own web routes.
+ *
+ * `requestRejection(req)` applies DSH's Host/Origin trust fence and verifies
+ * the browser-session cookie (or an API credential) in one call. It returns
+ * 401 / 403 when the request must be refused, and undefined when admitted.
+ */
+function connectionOf(ctx) {
+  return Reflect.get(ctx, 'connection')
+}
+
 export async function apply(ctx) {
+  const connection = connectionOf(ctx)
+  const hasConnection = connection !== undefined && typeof connection.requestRejection === 'function'
+
+  /**
+   * DSH-level admission for every HTTP call.
+   *
+   * This is the check the marketplace disclosure was about: previously only
+   * loopback + Origin were inspected, so a page open in the user's browser
+   * could reach these routes cross-site. `requestRejection` closes that by
+   * requiring the signed, HttpOnly session cookie that the DSH web GUI carries
+   * on its own same-origin fetches. Older runtimes without the service fall
+   * back to the manual checks below rather than failing closed entirely.
+   */
+  const rejectUntrusted = (req, res) => {
+    if (!hasConnection) return false
+    const rejection = connection.requestRejection(req)
+    if (rejection === undefined) return false
+    sendError(
+      res,
+      rejection,
+      rejection === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN',
+      'This request is not admitted by DSH.',
+    )
+    return true
+  }
+
   const logger = ctx.logger ?? console
   const home = dshHome(process.env)
   const sessionsRoot = join(home, 'sessions')
@@ -220,10 +259,13 @@ export async function apply(ctx) {
   /**
    * Admission for every HTTP call.
    *
-   * Reads are allowed from loopback only; writes additionally require the web
-   * GUI's own origin, so a page on another host cannot drive the bin.
+   * First the DSH connection trust fence (Host/Origin + browser-session
+   * authentication), then the loopback check; writes additionally require the
+   * web GUI's own origin. A plain web page cannot satisfy the first check
+   * because it has no DSH session cookie.
    */
   const guard = async (req, res, { write = false } = {}) => {
+    if (rejectUntrusted(req, res)) return false
     if (!isLoopback(req)) {
       sendError(res, 403, 'FORBIDDEN', 'The recycle bin API only answers requests from this machine.')
       return false

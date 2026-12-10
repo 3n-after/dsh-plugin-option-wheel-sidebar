@@ -78,7 +78,7 @@ See [docs/DETAIL.md](docs/DETAIL.md) for the design notes, slot-shadowing detail
 - DSH builds: works in the desktop app and in `dsh web`; both render `sidebar.workspaces`. Terminal-only builds load the Host half but never inject, because they have no web surface.
 - Profiles: the bundle is per-profile. Installing it for `desktop` does not make it available to `web`, and the reverse is also true.
 - Uses only `--dsw-alias-*`, `--dsw-radius-*` and `--dsw-font-*` theme tokens, so it follows the host's light and dark themes.
-- Recycle bin: needs the Host half's `/option-wheel-sidebar/bin` routes, which are mounted by the profile's web server. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently; deleting a session then asks before proceeding.
+- Recycle bin: needs the Host half's `/option-wheel-sidebar/bin` routes, which are mounted by the profile's web server. Every route is gated by DSH's `connection.requestRejection` — it applies the Host/Origin trust fence and requires the same-origin HttpOnly session cookie the DSH web GUI carries; a page open in the browser has no such credential and cannot call them. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently; deleting a session then asks before proceeding.
 - The collapsed sidebar renders a single expand button — a wheel has nothing to show at 36 px wide.
 
 ## Credits
