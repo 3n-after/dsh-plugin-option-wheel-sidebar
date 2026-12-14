@@ -71,6 +71,14 @@ Sessions are filtered the same way the shipped browser does (blank and archived 
 
 The double click is detected on the wheel layer rather than on each row: the first click re-centres the wheel, so the row slides out from under the pointer before a row-level `dblclick` could fire. Activating the centred option on the second click keeps the gesture reliable even when it lands on a neighbour.
 
+### Stats cards
+
+The empty space under the wheels holds a 2×2 card dashboard: **input tokens**, **cache hit rate**, **context usage** and **cache write**. Each card carries a large number, a one-line subtitle and a mini sparkline that advances with every poll.
+
+The numbers come from the host-side `tokenUsage` and `contextPressure` session projections, which are folded on the Host event log and cannot be derived in the browser. `contextPressure` is declared `summary: false`, so it never reaches a session list row; the panel therefore polls `/option-wheel-sidebar/stats` every two seconds, taking both projections in one request. The sparkline history is a ring buffer the panel observes itself — the projections are cumulative totals with no time series.
+
+With no active session, or on a host without those projections, the cards fall back to a "No token data yet" empty state rather than showing zeros.
+
 See [docs/DETAIL.md](docs/DETAIL.md) for the design notes, slot-shadowing details and wheel math.
 
 ## Compatibility
@@ -78,7 +86,7 @@ See [docs/DETAIL.md](docs/DETAIL.md) for the design notes, slot-shadowing detail
 - DSH builds: works in the desktop app and in `dsh web`; both render `sidebar.workspaces`. Terminal-only builds load the Host half but never inject, because they have no web surface.
 - Profiles: the bundle is per-profile. Installing it for `desktop` does not make it available to `web`, and the reverse is also true.
 - Uses only `--dsw-alias-*`, `--dsw-radius-*` and `--dsw-font-*` theme tokens, so it follows the host's light and dark themes.
-- Recycle bin: needs the Host half's `/option-wheel-sidebar/bin` routes, which are mounted by the profile's web server. Every route is gated by DSH's `connection.requestRejection` — it applies the Host/Origin trust fence and requires the same-origin HttpOnly session cookie the DSH web GUI carries; a page open in the browser has no such credential and cannot call them. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently; deleting a session then asks before proceeding.
+- Recycle bin and stats: need the Host half's `/option-wheel-sidebar/*` routes (`/bin`, `/bin/add`, `/bin/restore`, `/bin/purge`, `/bin/empty`, `/stats`), which are mounted by the profile's web server. Each route declares `auth: 'required'`, so DSH's web server enforces the same-origin HttpOnly session cookie the GUI carries; a page open in a browser has no such credential and gets a 401. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently and the stats cards stay empty; deleting a session then asks before proceeding.
 - The collapsed sidebar renders a single expand button — a wheel has nothing to show at 36 px wide.
 
 ## Credits

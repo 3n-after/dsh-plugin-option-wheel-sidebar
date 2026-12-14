@@ -39,6 +39,7 @@ second click keeps the gesture reliable even when it lands on a neighbour.
 | Header | The active folder's name. |
 | Left column (38%) | Workspace folders, as a wheel. |
 | Right column | Sessions of the highlighted folder, newest first. |
+| Under the wheels | A 2×2 stats dashboard (input tokens, cache hit rate, context usage, cache write), each card with a sparkline. |
 | Footer | `打开 · <title>` primary button, and `+` to add a workspace folder. |
 | Error row | Appears above the footer when opening or adding fails. |
 
@@ -76,6 +77,32 @@ thrown `duplicate declaration` at load time.
 Not carried over: search, the session context menu, drag-to-reorder, the
 directory-flow dialog, archive/unarchive controls, and pinned ordering. Add a
 workspace folder is still there (`+`, through the host directory picker).
+
+## Where the stats come from
+
+The dashboard reads two Session projections, and they behave differently
+enough to be worth spelling out:
+
+| Projection | Wire value | In a session list row? |
+| --- | --- | --- |
+| `tokenUsage` | `{ uncachedInputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }` | yes |
+| `contextPressure` | `{ contextWindow?, pressureTokens?, projectedTokens? }` | no — declared `summary: false` |
+
+Because one of the two never reaches the browser through list rows, the panel
+does not try to read projections client-side at all: it polls
+`/option-wheel-sidebar/stats?sessionId=<id>` every two seconds, and that one
+route resolves both projections from the host (live registry first, projection
+cache as the fallback for a stored session). Polling one small route also keeps
+the Host and Client halves from disagreeing about which numbers are current.
+
+The sparklines are not derived from the projections — those are cumulative
+totals with no time dimension. Each card's series is a 24-sample ring buffer
+the panel fills as it polls, so a freshly opened sidebar draws no line until it
+has observed at least two samples.
+
+Absent a session, or on a host without `sessionProjections`, the route answers
+`values: null` and the dashboard renders a single centred empty-state card
+rather than four zeroes.
 
 ## The wheel itself
 
