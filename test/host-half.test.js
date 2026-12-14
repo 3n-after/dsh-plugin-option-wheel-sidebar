@@ -56,6 +56,7 @@ async function boot(options = {}) {
   await mkdir(sessionsRoot, { recursive: true })
 
   const routes = new Map()
+  const specs = new Map()
   const persistence = options.persistence === undefined
     ? { list: async () => [] }
     : options.persistence
@@ -66,9 +67,10 @@ async function boot(options = {}) {
       if (key === 'webServer') return { getOrigin: () => ORIGIN }
       if (key === 'sessionPersistence') return persistence
       if (key === 'workspaceRegistry') return options.registry
+      if (key === 'sessionProjections') return options.projections
+      if (key === 'sessions') return options.sessions
       return undefined
     },
-    ...(options.connection !== undefined ? { connection: options.connection } : {}),
     inject(deps, callback) {
       callback({
         effect(fn) {
@@ -78,6 +80,7 @@ async function boot(options = {}) {
         webServer: {
           register(spec) {
             routes.set(spec.path, spec.handler)
+            specs.set(spec.path, spec)
             return () => routes.delete(spec.path)
           },
         },
@@ -91,20 +94,27 @@ async function boot(options = {}) {
   else process.env.DSH_HOME = previous
 
   const call = async (path, request) => {
-    const handler = routes.get(`/option-wheel-sidebar${path}`)
+    // A query string addresses the same route, so key on the pathname only.
+    const routePath = path.split('?')[0]
+    const handler = routes.get(`/option-wheel-sidebar${routePath}`)
     assert.ok(handler, `route ${path} is registered`)
     const res = makeResponse()
-    await handler(request, res)
+    await handler({ url: `/option-wheel-sidebar${path}`, ...request }, res)
     return res
   }
 
-  return { home, sessionsRoot, call, routes }
+  return { home, sessionsRoot, call, routes, specs }
 }
 
-test('the five bin routes are registered', async () => {
-  const { routes } = await boot()
-  for (const path of ['/bin', '/bin/add', '/bin/restore', '/bin/purge', '/bin/empty']) {
-    assert.ok(routes.has(`/option-wheel-sidebar${path}`), `missing ${path}`)
+test('every route is registered and asks the web server for authentication', async () => {
+  const { routes, specs } = await boot()
+  const expected = ['/bin', '/bin/add', '/bin/restore', '/bin/purge', '/bin/empty', '/stats']
+  for (const path of expected) {
+    const key = `/option-wheel-sidebar${path}`
+    assert.ok(routes.has(key), `missing ${path}`)
+    // The web server enforces the session cookie; the plugin does not
+    // re-implement that check, so the declaration is the security boundary.
+    assert.equal(specs.get(key).auth, 'required', `${path} should declare auth`)
   }
 })
 
@@ -281,72 +291,68 @@ test('wrong methods are rejected with 405', async () => {
   assert.equal(res.statusCode, 405)
 })
 
-// ── DSH connection trust fence ────────────────────────────────────────────
-// requestRejection is the service DSH exposes to gate a route with its
-// Host/Origin trust checks plus browser-session authentication. These tests
-// use a stand-in that returns a rejection for requests without a cookie.
+// ── Admission ─────────────────────────────────────────────────────────────
+// Session-cookie authentication is declared per route (`auth: 'required'`)
+// and enforced by the web server, so these tests check the declaration plus
+// the fences the plugin still applies itself: loopback, and same-origin writes.
 
-/** Fake connection: admits only requests carrying a valid-looking cookie. */
-function authConnection({ rejection = 401 } = {}) {
-  return {
-    requestRejection(req) {
-      const cookie = String(req.headers.cookie ?? '')
-      return cookie.includes('dsh-auth-') ? undefined : rejection
-    },
-  }
-}
-
-test('an unauthenticated read is refused by the DSH trust fence', async () => {
-  const { call } = await boot({ connection: authConnection() })
-  const res = await call('/bin', makeRequest())
-  assert.equal(res.statusCode, 401)
-  assert.equal(res.json.error.code, 'UNAUTHORIZED')
-})
-
-test('an authenticated read reaches the handler', async () => {
-  const { call } = await boot({ connection: authConnection() })
-  const res = await call('/bin', makeRequest({ cookie: 'dsh-auth-abc=valid' }))
-  assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json, { ok: true, entries: [] })
-})
-
-test('a 403 from the trust fence is preserved', async () => {
-  const { call } = await boot({ connection: authConnection({ rejection: 403 }) })
-  const res = await call('/bin', makeRequest())
+test('a request from another machine is refused', async () => {
+  const { call } = await boot()
+  const res = await call('/bin', makeRequest({ remote: '10.0.0.7' }))
   assert.equal(res.statusCode, 403)
   assert.equal(res.json.error.code, 'FORBIDDEN')
 })
 
-test('an unauthenticated write is refused even with the right origin', async () => {
-  const { call } = await boot({ connection: authConnection() })
+test('a cross-origin write is refused even on loopback', async () => {
+  const { call } = await boot()
+  const res = await call('/bin/add', makeRequest({
+    method: 'POST',
+    origin: 'http://evil.example',
+    body: { entries: [{ kind: 'session', refId: 'x' }] },
+  }))
+  assert.equal(res.statusCode, 403)
+  assert.equal(res.json.error.code, 'CROSS_ORIGIN')
+})
+
+test('a write from the GUI origin reaches the handler', async () => {
+  const { call } = await boot()
   const res = await call('/bin/add', makeRequest({
     method: 'POST',
     origin: ORIGIN,
     body: { entries: [{ kind: 'session', refId: 'x' }] },
   }))
-  assert.equal(res.statusCode, 401)
-  assert.equal(res.json.error.code, 'UNAUTHORIZED')
-})
-
-test('all five routes are gated by the trust fence', async () => {
-  const { call } = await boot({ connection: authConnection() })
-  const cases = [
-    ['/bin', {}],
-    ['/bin/add', { method: 'POST', body: { entries: [{ kind: 'session', refId: 'x' }] } }],
-    ['/bin/restore', { method: 'POST', body: { ids: ['x'] } }],
-    ['/bin/purge', { method: 'POST', body: { ids: ['x'] } }],
-    ['/bin/empty', { method: 'POST', body: {} }],
-  ]
-  for (const [path, request] of cases) {
-    const res = await call(path, makeRequest(request))
-    assert.equal(res.statusCode, 401, `${path} should require DSH authentication`)
-  }
-})
-
-test('a runtime without the connection service keeps the manual checks', async () => {
-  // No `connection` on ctx: the plugin falls back to loopback/origin checks.
-  const { call } = await boot()
-  const res = await call('/bin', makeRequest())
   assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json, { ok: true, entries: [] })
+})
+
+// ── Stats route ───────────────────────────────────────────────────────────
+
+test('stats answers null when the host has no session projections', async () => {
+  const { call } = await boot()
+  const res = await call('/stats?sessionId=abc', makeRequest())
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json, { ok: true, values: null })
+})
+
+test('stats reads both projections off a live session', async () => {
+  const values = {
+    tokenUsage: { uncachedInputTokens: 10, outputTokens: 20, cacheReadTokens: 30, cacheWriteTokens: 40 },
+    contextPressure: { pressureTokens: 50, contextWindow: 1000 },
+  }
+  const { call } = await boot({
+    // The route hands the live Session to the projection service, so the
+    // stub records what it was asked for rather than computing anything.
+    projections: { getProjections: (session, keys) => ({ keys, values }) },
+    sessions: { get: () => ({}) },
+  })
+  const res = await call('/stats?sessionId=abc', makeRequest())
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json.values.tokenUsage.cacheWriteTokens, 40)
+  assert.equal(res.json.values.contextPressure.pressureTokens, 50)
+})
+
+test('stats requires a session id', async () => {
+  const { call } = await boot()
+  const res = await call('/stats', makeRequest())
+  assert.equal(res.statusCode, 400)
+  assert.equal(res.json.error.code, 'BAD_REQUEST')
 })

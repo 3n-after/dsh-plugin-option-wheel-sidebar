@@ -95,46 +95,7 @@ function originAllowed(req, origin) {
   return header === origin
 }
 
-/**
- * The composition's connection service, typed locally: the full contract lives
- * in @deepseek-ai/dsh-client-connection. This is the same service the built-in
- * plugins use to gate their own web routes.
- *
- * `requestRejection(req)` applies DSH's Host/Origin trust fence and verifies
- * the browser-session cookie (or an API credential) in one call. It returns
- * 401 / 403 when the request must be refused, and undefined when admitted.
- */
-function connectionOf(ctx) {
-  return Reflect.get(ctx, 'connection')
-}
-
 export async function apply(ctx) {
-  const connection = connectionOf(ctx)
-  const hasConnection = connection !== undefined && typeof connection.requestRejection === 'function'
-
-  /**
-   * DSH-level admission for every HTTP call.
-   *
-   * This is the check the marketplace disclosure was about: previously only
-   * loopback + Origin were inspected, so a page open in the user's browser
-   * could reach these routes cross-site. `requestRejection` closes that by
-   * requiring the signed, HttpOnly session cookie that the DSH web GUI carries
-   * on its own same-origin fetches. Older runtimes without the service fall
-   * back to the manual checks below rather than failing closed entirely.
-   */
-  const rejectUntrusted = (req, res) => {
-    if (!hasConnection) return false
-    const rejection = connection.requestRejection(req)
-    if (rejection === undefined) return false
-    sendError(
-      res,
-      rejection,
-      rejection === 401 ? 'UNAUTHORIZED' : 'FORBIDDEN',
-      'This request is not admitted by DSH.',
-    )
-    return true
-  }
-
   const logger = ctx.logger ?? console
   const home = dshHome(process.env)
   const sessionsRoot = join(home, 'sessions')
@@ -265,7 +226,6 @@ export async function apply(ctx) {
    * because it has no DSH session cookie.
    */
   const guard = async (req, res, { write = false } = {}) => {
-    if (rejectUntrusted(req, res)) return false
     if (!isLoopback(req)) {
       sendError(res, 403, 'FORBIDDEN', 'The recycle bin API only answers requests from this machine.')
       return false
@@ -288,6 +248,10 @@ export async function apply(ctx) {
       add({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/bin`,
+        // `required` makes the web server itself demand the DSH browser-session
+        // cookie before the handler runs, so the loopback check below is a
+        // second fence rather than the only one.
+        auth: 'required',
         handler: async (req, res) => {
           if (req.method !== 'GET') return sendError(res, 405, 'METHOD', 'Use GET.')
           if (!(await guard(req, res))) return
@@ -304,6 +268,7 @@ export async function apply(ctx) {
       add({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/bin/add`,
+        auth: 'required',
         handler: async (req, res) => {
           if (req.method !== 'POST') return sendError(res, 405, 'METHOD', 'Use POST.')
           if (!(await guard(req, res, { write: true }))) return
@@ -324,6 +289,7 @@ export async function apply(ctx) {
       add({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/bin/restore`,
+        auth: 'required',
         handler: async (req, res) => {
           if (req.method !== 'POST') return sendError(res, 405, 'METHOD', 'Use POST.')
           if (!(await guard(req, res, { write: true }))) return
@@ -361,6 +327,7 @@ export async function apply(ctx) {
       add({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/bin/purge`,
+        auth: 'required',
         handler: async (req, res) => {
           if (req.method !== 'POST') return sendError(res, 405, 'METHOD', 'Use POST.')
           if (!(await guard(req, res, { write: true }))) return
@@ -394,6 +361,7 @@ export async function apply(ctx) {
       add({
         kind: 'exact',
         path: `${ROUTE_PREFIX}/bin/empty`,
+        auth: 'required',
         handler: async (req, res) => {
           if (req.method !== 'POST') return sendError(res, 405, 'METHOD', 'Use POST.')
           if (!(await guard(req, res, { write: true }))) return
@@ -402,6 +370,49 @@ export async function apply(ctx) {
             send(res, 200, { ok: true, removed: removed.length })
           } catch (error) {
             sendError(res, 500, 'BIN_EMPTY_FAILED', error?.message ?? String(error))
+          }
+        },
+      })
+
+      /**
+       * GET /stats?sessionId=… — token numbers for the sidebar dashboard.
+       *
+       * `tokenUsage` and `contextPressure` are Session projections: the host
+       * folds them off the event log, so the browser cannot derive them itself.
+       * A live Session is read straight from the registry; a stored one falls
+       * back to the checkpoint cache. Absent either, `values` is null and the
+       * panel shows its empty state instead of guessing zeros.
+       */
+      add({
+        kind: 'exact',
+        path: `${ROUTE_PREFIX}/stats`,
+        auth: 'required',
+        handler: async (req, res) => {
+          if (req.method !== 'GET') return sendError(res, 405, 'METHOD', 'Use GET.')
+          if (!(await guard(req, res))) return
+          const sessionId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('sessionId') ?? ''
+          if (sessionId === '') return sendError(res, 400, 'BAD_REQUEST', 'sessionId is required')
+          try {
+            let projections
+            try { projections = ctx.get('sessionProjections') } catch { projections = undefined }
+            if (projections === undefined || typeof projections.getProjections !== 'function') {
+              return send(res, 200, { ok: true, values: null })
+            }
+            const keys = ['tokenUsage', 'contextPressure']
+            let values = null
+            let live
+            try { live = ctx.get('sessions')?.get?.(sessionId) } catch { live = undefined }
+            if (live !== undefined) {
+              values = projections.getProjections(live, keys)?.values ?? null
+            } else {
+              let header
+              try { header = (await ctx.get('sessionPersistence')?.stat?.(sessionId))?.header } catch { header = undefined }
+              if (header !== undefined) values = projections.getProjectionsFromCache(header, keys)?.values ?? null
+            }
+            send(res, 200, { ok: true, values })
+          } catch (error) {
+            logger.warn?.(`option-wheel-sidebar: stats failed: ${error?.message ?? String(error)}`)
+            sendError(res, 500, 'STATS_FAILED', error?.message ?? String(error))
           }
         },
       })
