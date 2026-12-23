@@ -66,6 +66,14 @@ locale entries, the slot registration and every listener — nothing is left beh
 | <kbd>Enter</kbd> on the focused wheel | Open the centred option. |
 | Footer `打开 · <title>` button | Open the highlighted session (fallback). |
 | `+` button | Add a workspace folder via the host directory picker. |
+| **Right-click** a folder or a session | Context menu: move it into the recycle bin. |
+| Recycle bin → **Delete** / **Empty** | Inspect what the conversation(s) produced and choose, item by item, what to delete from disk along with the bin entry. |
+
+### Recycle bin cleanup
+
+Deleting a bin entry opens a checklist built by the Host half from the session logs: files the conversation wrote (config files are marked separately), packages installed with `npm/pnpm/yarn/bun` that exist under the project's `node_modules`, the conversation log directory, files the conversation only presented, recent unverified writes from shell tool calls, and existing files that were only modified. Nothing is deleted until you confirm.
+
+Existing files that were only modified are never executable deletions. A dependency, file or config that is also used by another app, project folder, or conversation is listed with the concrete owners (for example “project «Other App»” or “conversation «…»”) and stays unticked by default. Items used by nobody are ticked by default, except conversation logs and unverified writes, which are opt-in. The Host re-plans every purge on its side and only deletes items that are still inside the allowed root; symlinks only remove the link itself.
 
 Sessions are filtered the same way the shipped browser does (blank and archived sessions are excluded, the rest ordered by last update). A status dot marks sessions that are waiting, running, or finished with an unread result.
 
@@ -86,7 +94,7 @@ See [docs/DETAIL.md](docs/DETAIL.md) for the design notes, slot-shadowing detail
 - DSH builds: works in the desktop app and in `dsh web`; both render `sidebar.workspaces`. Terminal-only builds load the Host half but never inject, because they have no web surface.
 - Profiles: the bundle is per-profile. Installing it for `desktop` does not make it available to `web`, and the reverse is also true.
 - Uses only `--dsw-alias-*`, `--dsw-radius-*` and `--dsw-font-*` theme tokens, so it follows the host's light and dark themes.
-- Recycle bin and stats: need the Host half's `/option-wheel-sidebar/*` routes (`/bin`, `/bin/add`, `/bin/restore`, `/bin/purge`, `/bin/empty`, `/stats`), which are mounted by the profile's web server. Each route declares `auth: 'required'`, so DSH's web server enforces the same-origin HttpOnly session cookie the GUI carries; a page open in a browser has no such credential and gets a 401. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently and the stats cards stay empty; deleting a session then asks before proceeding.
+- Recycle bin and stats: need the Host half's `/option-wheel-sidebar/*` routes (`/bin`, `/bin/inspect`, `/bin/add`, `/bin/restore`, `/bin/purge`, `/bin/empty`, `/stats`), which are mounted by the profile's web server. Each route declares `auth: 'required'`, so DSH's web server enforces the same-origin HttpOnly session cookie the GUI carries; a page open in a browser has no such credential and gets a 401. If a build serves the UI without those routes, the bin button reports itself unavailable instead of failing silently and the stats cards stay empty; deleting a session then asks before proceeding.
 - The collapsed sidebar renders a single expand button — a wheel has nothing to show at 36 px wide.
 
 ## Credits

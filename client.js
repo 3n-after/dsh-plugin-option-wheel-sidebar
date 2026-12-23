@@ -57,6 +57,35 @@ window.__ModuleLoader__.load({
         cacheWrite: 'Cache write',
         hitRate: 'Cache hit',
         context: 'Context',
+        open: 'Open',
+        moveToBin: 'Move to recycle bin',
+        moveToBinFailed: 'Could not move that item to the recycle bin.',
+        newSessionHere: 'New conversation here',
+        cleanupTitle: 'What to remove along with it',
+        cleanupIntro: 'Tick the files this conversation produced that should be deleted too. Unticked items stay on disk.',
+        cleanupScanning: 'Scanning produced files\u2026',
+        cleanupNone: 'Nothing produced by this conversation was found on disk.',
+        cleanupNotes: 'Notes',
+        cleanupConfirm: 'Delete permanently',
+        cleanupCancel: 'Cancel',
+        cleanupInspectFailed: 'Could not inspect what this conversation produced.',
+        cleanupPartial: 'Some items could not be deleted:',
+        cleanupDefaultKeep: 'kept by default',
+        cleanupSharedTag: 'used by others',
+        catProducedFile: 'Produced file',
+        catProducedConfig: 'Produced config',
+        catDependency: 'Dependency',
+        catSession: 'Conversation log',
+        catPresentedFile: 'Presented file',
+        catUnverifiedFile: 'Recently written (unverified)',
+        catModifiedFile: 'Existing file (modified, kept)',
+        catProtectedFile: 'Protected (kept)',
+        binEmptyConfirm: 'Empty the recycle bin? Nothing else on disk is deleted.',
+        usageSession: 'conversation',
+        usageWorkspace: 'project folder',
+        usageProject: 'project',
+        usageApp: 'application',
+        usedBy: 'used by',
       },
       zh: {
         recent: '最近历史',
@@ -87,6 +116,35 @@ window.__ModuleLoader__.load({
         cacheWrite: '缓存写入',
         hitRate: '缓存命中',
         context: '上下文',
+        open: '打开',
+        moveToBin: '移入回收站',
+        moveToBinFailed: '无法把这一项移入回收站。',
+        newSessionHere: '在此新建对话',
+        cleanupTitle: '同时清除该对话产生的文件',
+        cleanupIntro: '勾选要随对话一起删除的、由该对话产生的文件；未勾选的会保留在磁盘上。',
+        cleanupScanning: '正在扫描该对话产生的文件…',
+        cleanupNone: '没有找到该对话在磁盘上产生的文件。',
+        cleanupNotes: '说明',
+        cleanupConfirm: '永久删除',
+        cleanupCancel: '取消',
+        cleanupInspectFailed: '无法检查该对话产生的文件。',
+        cleanupPartial: '部分项目未能删除：',
+        cleanupDefaultKeep: '默认保留',
+        cleanupSharedTag: '被其他应用/项目使用',
+        catProducedFile: '产生的文件',
+        catProducedConfig: '产生的配置',
+        catDependency: '依赖',
+        catSession: '对话日志',
+        catPresentedFile: '展示过的文件',
+        catUnverifiedFile: '近期写入（未确认）',
+        catModifiedFile: '已有文件（仅修改，保留）',
+        catProtectedFile: '受保护（保留）',
+        binEmptyConfirm: '清空回收站？不会删除磁盘上的其他内容。',
+        usageSession: '对话',
+        usageWorkspace: '项目文件夹',
+        usageProject: '项目',
+        usageApp: '应用',
+        usedBy: '被以下使用/引用：',
       },
     }
 
@@ -471,6 +529,108 @@ window.__ModuleLoader__.load({
 
 .ows-empty { padding: 10px 8px; opacity: .65; font-size: 12px; line-height: 1.55; }
 .ows-error { padding: 2px 8px; font-size: 12px; color: var(--dsw-alias-state-error-primary, #ff7b72); }
+
+.ows-menu {
+  position: fixed;
+  z-index: 80;
+  min-width: 168px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid rgba(128, 128, 128, .3);
+  border-radius: 9px;
+  background: var(--dsw-alias-bg-elevated, Canvas);
+  color: var(--dsw-alias-label-primary, CanvasText);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .25);
+}
+
+.ows-menu__act {
+  text-align: left;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.ows-menu__act:hover { background: rgba(128, 128, 128, .16); }
+.ows-menu__act--danger { color: var(--dsw-alias-state-error-primary, #ff7b72); }
+
+.ows-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .35);
+}
+
+.ows-modal {
+  width: min(440px, calc(100vw - 24px));
+  max-height: min(78vh, 560px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(128, 128, 128, .3);
+  background: var(--dsw-alias-bg-elevated, Canvas);
+  color: var(--dsw-alias-label-primary, CanvasText);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .3);
+  font-size: 13px;
+}
+
+.ows-modal__title { font-weight: 600; font-size: 14px; }
+.ows-modal__intro { opacity: .7; font-size: 12px; line-height: 1.5; }
+.ows-modal__list { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+
+.ows-plan {
+  border: 1px solid rgba(128, 128, 128, .25);
+  border-radius: 8px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ows-plan__entry { font-weight: 600; font-size: 12px; padding: 0 2px; }
+
+.ows-plan__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 2px 6px;
+  padding: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.ows-plan__row:hover { background: rgba(128, 128, 128, .1); }
+.ows-plan__row[data-disabled="1"] { cursor: default; opacity: .6; }
+.ows-plan__row input { margin: 2px 0 0; }
+.ows-plan__name { font-size: 12px; word-break: break-all; line-height: 1.45; }
+.ows-plan__meta { font-size: 11px; opacity: .65; line-height: 1.45; word-break: break-all; }
+.ows-plan__shared { font-size: 11px; line-height: 1.45; word-break: break-all; color: var(--dsw-alias-state-warning-primary, #b7791f); }
+.ows-modal__notes { font-size: 11px; opacity: .7; white-space: pre-wrap; max-height: 84px; overflow-y: auto; }
+.ows-modal__actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.ows-modal__btn {
+  border: 1px solid rgba(128, 128, 128, .35);
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ows-modal__btn--danger { background: var(--dsw-alias-state-error-primary, #d64545); border-color: transparent; color: #fff; }
+.ows-modal__btn:disabled { opacity: .5; cursor: default; }
 `
 
     // ── OptionWheel ────────────────────────────────────────────────────────
@@ -483,6 +643,7 @@ window.__ModuleLoader__.load({
       const selected = typeof props.selected === 'number' ? props.selected : 0
       const onSelect = props.onSelect
       const onActivate = props.onActivate
+      const onItemContextMenu = props.onItemContextMenu
       const side = props.side === 'right' ? 'right' : 'left'
       const fontSize = props.fontSize === undefined ? 0.95 : props.fontSize
       const spacing = props.spacing === undefined ? 1.35 : props.spacing
@@ -702,6 +863,12 @@ window.__ModuleLoader__.load({
         className: 'ows-wheel__item' + (selected === index ? ' ows-wheel__item--selected' : ''),
         title: item && item.label ? item.label : '',
         onClick: () => handleItemClick(index),
+        onContextMenu: (event) => {
+          if (typeof onItemContextMenu !== 'function') return
+          event.preventDefault()
+          event.stopPropagation()
+          onItemContextMenu(index, event)
+        },
       }, item && item.label ? item.label : String(item),
         item && item.dot ? h('span', { className: 'ows-dot' + (item.dot === 'running' ? '' : ' ows-dot--' + item.dot) }) : null)))
     }
@@ -717,6 +884,108 @@ window.__ModuleLoader__.load({
       if (typeof summary.displayTitle === 'string' && summary.displayTitle.trim() !== '') return summary.displayTitle
       if (typeof summary.title === 'string' && summary.title.trim() !== '') return summary.title
       return String(summary.id || '')
+    }
+
+    function cleanupCategoryLabel(category) {
+      const map = {
+        producedFile: 'catProducedFile',
+        producedConfig: 'catProducedConfig',
+        dependency: 'catDependency',
+        session: 'catSession',
+        presentedFile: 'catPresentedFile',
+        unverifiedFile: 'catUnverifiedFile',
+        modifiedFile: 'catModifiedFile',
+        protected: 'catProtectedFile',
+      }
+      return text(map[category] || category)
+    }
+
+    function usageLabel(usage) {
+      if (!usage) return ''
+      const map = { session: 'usageSession', workspace: 'usageWorkspace', source: 'usageProject', manifest: 'usageProject', app: 'usageApp' }
+      const kind = map[usage.type] ? text(map[usage.type]) : String(usage.type || '')
+      return kind + ' \u300c' + String(usage.name || '') + '\u300d'
+    }
+
+    /** Modal listing what a bin purge would additionally remove from disk. */
+    function CleanupDialog(props) {
+      const plans = Array.isArray(props.plans) ? props.plans : []
+      const busy = props.busy === true
+      const [checked, setChecked] = useState(() => {
+        const next = new Set()
+        for (const plan of plans) {
+          for (const item of plan.items || []) {
+            if (item.deletable === true && item.defaultDelete === true) next.add(item.id)
+          }
+        }
+        return next
+      })
+      const toggle = (id) => {
+        setChecked((previous) => {
+          const next = new Set(previous)
+          if (next.has(id)) next.delete(id)
+          else next.add(id)
+          return next
+        })
+      }
+      const count = checked.size
+
+      return h('div', {
+        className: 'ows-modal-backdrop',
+        onPointerDown: (event) => { if (event.target === event.currentTarget && !busy) props.onCancel() },
+      }, h('div', { className: 'ows-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': text('cleanupTitle') },
+        h('div', { className: 'ows-modal__title' }, text('cleanupTitle')),
+        h('div', { className: 'ows-modal__intro' }, text('cleanupIntro')),
+        h('div', { className: 'ows-modal__list' },
+          plans.length === 0
+            ? h('div', { className: 'ows-plan__meta' }, text('cleanupNone'))
+            : plans.map((plan) => {
+              const items = Array.isArray(plan.items) ? plan.items : []
+              const notes = Array.isArray(plan.notes) ? plan.notes : []
+              return h('div', { key: String(plan.entryId), className: 'ows-plan' },
+                h('div', { className: 'ows-plan__entry' }, plan.label || plan.entryId),
+                items.length === 0
+                  ? h('div', { className: 'ows-plan__meta' }, text('cleanupNone'))
+                  : items.map((item) => {
+                    const deletable = item.deletable === true
+                    const usageList = Array.isArray(item.usage) ? item.usage : []
+                    const shared = item.shared === true || usageList.length > 0
+                    return h('label', {
+                      key: String(item.id),
+                      className: 'ows-plan__row',
+                      'data-disabled': deletable ? '0' : '1',
+                    },
+                      h('input', {
+                        type: 'checkbox',
+                        checked: deletable && checked.has(item.id),
+                        disabled: !deletable || busy,
+                        onChange: () => toggle(item.id),
+                      }),
+                      h('span', null,
+                        h('div', { className: 'ows-plan__name', title: item.path }, String(item.path || '')),
+                        h('div', { className: 'ows-plan__meta' },
+                          cleanupCategoryLabel(item.category)
+                          + (deletable && item.defaultDelete !== true ? ' \u00b7 ' + text('cleanupDefaultKeep') : '')
+                          + (item.reason ? ' \u00b7 ' + String(item.reason) : '')),
+                        shared ? h('div', { className: 'ows-plan__shared' },
+                          text('usedBy') + ' ' + usageList.map(usageLabel).join(language() === 'zh' ? '\u3001' : ', ')) : null))
+                  }),
+                notes.length === 0 ? null : h('div', { className: 'ows-modal__notes' },
+                  text('cleanupNotes') + (language() === 'zh' ? '\uff1a' : ': ') + '\n' + notes.map((note) => String(note && note.text ? note.text : note)).join('\n')))
+            })),
+        h('div', { className: 'ows-modal__actions' },
+          h('button', {
+            type: 'button',
+            className: 'ows-modal__btn',
+            disabled: busy,
+            onClick: () => props.onCancel(),
+          }, text('cleanupCancel')),
+          h('button', {
+            type: 'button',
+            className: 'ows-modal__btn ows-modal__btn--danger',
+            disabled: busy,
+            onClick: () => props.onConfirm(Array.from(checked)),
+          }, text('cleanupConfirm') + (count > 0 ? ' (' + count + ')' : '')))))
     }
 
     function OptionWheelRegion(props) {
@@ -743,6 +1012,7 @@ window.__ModuleLoader__.load({
           label: typeof workspace.title === 'string' && workspace.title.trim() !== ''
             ? workspace.title.trim()
             : (String(workspace.path || '').split(/[\\/]+/).filter(Boolean).pop() || String(workspace.path || '')),
+          path: String(workspace.path || ''),
           sessionIds: Array.isArray(workspace.sessionIds) ? workspace.sessionIds : [],
         }))
       }, [workspaceSnapshot])
@@ -969,20 +1239,142 @@ window.__ModuleLoader__.load({
         }
       }, [serviceOf, refreshBin])
 
-      const purgeEntries = useCallback(async (ids) => {
-        if (ids.length === 0) return
+      /** Move a workspace or one session into the recycle bin (right click). */
+      const moveToBin = useCallback(async (target) => {
+        if (!target) return
+        const entry = target.kind === 'workspace'
+          ? {
+              kind: 'workspace',
+              refId: target.workspaceId,
+              label: target.label,
+              path: target.path || '',
+              sessionIds: target.sessionIds || [],
+            }
+          : {
+              kind: 'session',
+              refId: target.sessionId,
+              label: target.label,
+              path: '',
+              sessionIds: [target.sessionId],
+            }
+        setError('')
         try {
-          const result = await postJson('/bin/purge', { ids, deleteFiles: false })
+          let workspaces = null
+          let uiWorkspace = null
+          try {
+            workspaces = ctx.get('workspaces')
+            uiWorkspace = ctx.get('uiWorkspace')
+          } catch {
+            workspaces = null
+            uiWorkspace = null
+          }
+          // Record first, act second: a failed archive leaves a restorable row
+          // in the bin rather than losing the item with no way back.
+          const added = await postJson('/bin/add', { entries: [entry] })
+          if (!added.ok || !added.data || added.data.ok !== true) {
+            setError(text('moveToBinFailed'))
+            return
+          }
+          if (entry.kind === 'workspace') {
+            if (workspaces && typeof workspaces.delete === 'function') {
+              await workspaces.delete(entry.refId)
+            }
+            if (folders.some((folder) => folder.workspaceId === entry.refId)) {
+              setSessionIndex(0)
+            }
+          } else if (uiWorkspace && typeof uiWorkspace.archiveSession === 'function') {
+            await uiWorkspace.archiveSession(entry.refId, { stopActivity: true })
+          }
+          if (entry.kind === 'session' && pendingSessionId === entry.refId) {
+            setPendingSessionId(null)
+          }
+          await refreshBin()
+        } catch (reason) {
+          console.error('[option-wheel-sidebar] move to bin failed:', reason)
+          setError(text('moveToBinFailed'))
+        }
+      }, [ctx, folders, pendingSessionId, refreshBin])
+
+      const [cleanupPlans, setCleanupPlans] = useState(null)
+      const [cleanupBusy, setCleanupBusy] = useState(false)
+
+      /** Ask the host what these bin entries produced before purging them. */
+      const openCleanup = useCallback(async (ids) => {
+        if (ids.length === 0) return
+        setBinBusy(true)
+        setBinError('')
+        try {
+          const result = await postJson('/bin/inspect', { ids })
+          if (!result.ok || !result.data || result.data.ok !== true || !Array.isArray(result.data.plans)) {
+            setBinError(text('cleanupInspectFailed'))
+            return
+          }
+          setCleanupPlans(result.data.plans)
+        } catch {
+          setBinError(text('cleanupInspectFailed'))
+        } finally {
+          setBinBusy(false)
+        }
+      }, [])
+
+      const confirmCleanup = useCallback(async (cleanupIds) => {
+        const plans = cleanupPlans || []
+        const ids = plans.map((plan) => plan.entryId).filter((id) => typeof id === 'string')
+        if (ids.length === 0) return
+        setCleanupBusy(true)
+        try {
+          const result = await postJson('/bin/purge', { ids, cleanup: cleanupIds })
           if (!result.ok || !result.data || result.data.ok !== true) {
             setBinError(text('purgeFailed'))
             return
           }
-          setBinError('')
+          const failed = Array.isArray(result.data.cleanup)
+            ? result.data.cleanup.filter((item) => item && item.removed !== true && item.reason)
+            : []
+          setBinError(failed.length === 0
+            ? ''
+            : text('cleanupPartial') + ' ' + failed.map((item) => (item.path || item.itemId || '') + ' (' + item.reason + ')').join('; '))
+          setCleanupPlans(null)
           await refreshBin()
         } catch {
           setBinError(text('purgeFailed'))
+        } finally {
+          setCleanupBusy(false)
         }
-      }, [refreshBin])
+      }, [cleanupPlans, refreshBin])
+
+      const [menu, setMenu] = useState(null)
+      const openContextMenu = useCallback((index, event, kind) => {
+        const width = 180
+        const height = kind === 'session' ? 96 : 52
+        const x = Math.max(4, Math.min(event.clientX, window.innerWidth - width - 4))
+        const y = Math.max(4, Math.min(event.clientY, window.innerHeight - height - 4))
+        if (kind === 'workspace') {
+          const folder = folders[index]
+          if (!folder) return
+          setMenu({ x, y, kind: 'workspace', workspaceId: folder.workspaceId, label: folder.label, path: folder.path, sessionIds: folder.sessionIds })
+        } else {
+          const summary = folderSessions[index]
+          if (!summary) return
+          setMenu({ x, y, kind: 'session', sessionId: summary.id, label: sessionLabel(summary) })
+        }
+      }, [folders, folderSessions])
+
+      useEffect(() => {
+        if (!menu) return undefined
+        const close = () => setMenu(null)
+        const onKey = (event) => { if (event.key === 'Escape') close() }
+        window.addEventListener('pointerdown', close)
+        window.addEventListener('keydown', onKey)
+        window.addEventListener('blur', close)
+        window.addEventListener('resize', close)
+        return () => {
+          window.removeEventListener('pointerdown', close)
+          window.removeEventListener('keydown', onKey)
+          window.removeEventListener('blur', close)
+          window.removeEventListener('resize', close)
+        }
+      }, [menu])
 
       // ── Render ─────────────────────────────────────────────────────────
       const folderItems = folders.map((folder) => ({ key: folder.workspaceId, label: folder.label }))
@@ -1004,6 +1396,7 @@ window.__ModuleLoader__.load({
               selected: Math.min(folderIndex, Math.max(folders.length - 1, 0)),
               onSelect: (index) => { setFolderIndex(index); setSessionIndex(0) },
               onActivate: () => {},
+              onItemContextMenu: (index, event) => openContextMenu(index, event, 'workspace'),
               ariaLabel: text('folders'),
               fontSize: 1.15,
             })),
@@ -1019,6 +1412,7 @@ window.__ModuleLoader__.load({
                   const summary = folderSessions[index]
                   if (summary) openSession(summary.id)
                 },
+                onItemContextMenu: (index, event) => openContextMenu(index, event, 'session'),
                 ariaLabel: text('sessions'),
                 fontSize: 1.15,
               })))
@@ -1044,7 +1438,10 @@ window.__ModuleLoader__.load({
           binEntries.length === 0 ? null : h('button', {
             type: 'button',
             className: 'ows-pop__act',
-            onClick: () => { void purgeEntries(binEntries.map((entry) => entry.id)) },
+            onClick: () => {
+              if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(text('binEmptyConfirm'))) return
+              void openCleanup(binEntries.map((entry) => entry.id))
+            },
           }, text('clearAll'))),
         h('div', { className: 'ows-pop__list' },
           binBusy
@@ -1062,7 +1459,7 @@ window.__ModuleLoader__.load({
                 h('button', {
                   type: 'button',
                   className: 'ows-pop__act',
-                  onClick: () => { void purgeEntries([entry.id]) },
+                  onClick: () => { void openCleanup([entry.id]) },
                 }, text('purge'))))))
 
       const toolbar = h('div', { className: 'ows-toolbar' },
@@ -1186,11 +1583,37 @@ window.__ModuleLoader__.load({
 
       const statsPanel = h('div', { className: 'ows-dash' }, dashCards)
 
+      const menuView = !menu ? null : h('div', {
+        className: 'ows-menu',
+        style: { left: menu.x, top: menu.y },
+        onPointerDown: (event) => event.stopPropagation(),
+        onContextMenu: (event) => event.preventDefault(),
+      },
+        menu.kind === 'session' ? h('button', {
+          type: 'button',
+          className: 'ows-menu__act',
+          onClick: () => { setMenu(null); openSession(menu.sessionId) },
+        }, text('open')) : null,
+        h('button', {
+          type: 'button',
+          className: 'ows-menu__act ows-menu__act--danger',
+          onClick: () => { const target = menu; setMenu(null); void moveToBin(target) },
+        }, text('moveToBin')))
+
+      const cleanupDialog = cleanupPlans === null ? null : h(CleanupDialog, {
+        plans: cleanupPlans,
+        busy: cleanupBusy,
+        onCancel: () => { if (!cleanupBusy) setCleanupPlans(null) },
+        onConfirm: (ids) => { void confirmCleanup(ids) },
+      })
+
       return h('div', { className: 'ows-root' },
         wheels,
         statsPanel,
         recentPop,
         binPop,
+        menuView,
+        cleanupDialog,
         error ? h('div', { className: 'ows-error' }, error) : null,
         toolbar)
     }

@@ -7,7 +7,9 @@ import {
   isInside,
   normalizePath,
   projectDirOf,
+  pruneEmptyParents,
   pruneEmptyProjectDir,
+  removeArtifact,
   removeSessionDir,
 } from '../lib/reaper.js'
 
@@ -107,4 +109,46 @@ test('projectDirOf mirrors the session layout', () => {
   const dir = projectDirOf(join('C:', 'dsh', 'sessions', '--D-proj--', 'session-1'))
   assert.equal(normalizePath(dir).endsWith('/sessions/--d-proj--'), true)
   assert.equal(projectDirOf(''), '')
+})
+
+test('removeArtifact deletes a file inside the root and refuses paths outside it', async () => {
+  const { root } = await sandbox()
+  const outsideRoot = await mkdtemp(join(tmpdir(), 'ows-outside-'))
+  const inside = join(root, 'produced.txt')
+  const outside = join(outsideRoot, 'keep.txt')
+  await writeFile(inside, 'x', 'utf8')
+  await writeFile(outside, 'keep', 'utf8')
+
+  const refused = await removeArtifact(root, outside)
+  assert.equal(refused.removed, false)
+  assert.equal(refused.reason, 'outside-root')
+
+  const removed = await removeArtifact(root, inside)
+  assert.equal(removed.removed, true)
+  assert.deepEqual(await readdir(root), ['sessions'])
+})
+
+test('removeArtifact refuses a directory unless it is explicitly under the allowed prefix', async () => {
+  const { root } = await sandbox()
+  const dep = join(root, 'node_modules', 'pkg')
+  const otherDir = join(root, 'assets')
+  await mkdir(dep, { recursive: true })
+  await mkdir(otherDir, { recursive: true })
+  await writeFile(join(dep, 'index.js'), 'x', 'utf8')
+  await writeFile(join(otherDir, 'a.png'), 'x', 'utf8')
+
+  assert.equal((await removeArtifact(root, dep)).reason, 'is-directory')
+  assert.equal((await removeArtifact(root, otherDir, { allowDirectory: true, directoryPrefix: 'node_modules' })).reason, 'outside-allowed-directory')
+  const ok = await removeArtifact(root, dep, { allowDirectory: true, directoryPrefix: 'node_modules' })
+  assert.equal(ok.removed, true)
+  assert.deepEqual(await readdir(otherDir), ['a.png'])
+})
+
+test('pruneEmptyParents removes nested empty directories up to the root', async () => {
+  const { root } = await sandbox()
+  const nested = join(root, 'a', 'b', 'c')
+  await mkdir(nested, { recursive: true })
+  const removed = await pruneEmptyParents(root, nested)
+  assert.equal(removed.length, 3)
+  assert.deepEqual(await readdir(root), ['sessions'])
 })

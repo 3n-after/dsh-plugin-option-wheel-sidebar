@@ -20,14 +20,18 @@
  *    bin, so "restore" is a no-op on the file system.
  */
 
-import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { BinStore, PLUGIN_ID, dshHome } from './lib/bin-store.js'
 import {
   canonicalPath,
   normalizePath,
+  pruneEmptyParents,
   pruneEmptyProjectDir,
+  removeArtifact,
   removeSessionDir,
 } from './lib/reaper.js'
+import { collectCleanupPlan } from './lib/artifacts.js'
 
 export const name = PLUGIN_ID
 
@@ -139,6 +143,52 @@ export async function apply(ctx) {
     return map
   }
 
+  const locationPathOf = (snapshot) => {
+    const location = snapshot?.location
+    if (typeof location === 'string') return location
+    if (location && typeof location === 'object' && typeof location.path === 'string') return location.path
+    return ''
+  }
+
+  const sessionRecordOf = (snapshot) => {
+    const header = snapshot?.header ?? {}
+    const id = typeof header.id === 'string' ? header.id : ''
+    return {
+      id,
+      label: header.title || header.name || header.label || id,
+      cwd: typeof header.cwd === 'string' ? header.cwd : '',
+      locationPath: locationPathOf(snapshot),
+      createdAt: header.createdAt ?? snapshot?.createdAt ?? ''
+    }
+  }
+
+  const allSessionRecords = async () => {
+    const persistence = ctx.get('sessionPersistence')
+    if (persistence === undefined) return undefined
+    const list = await persistence.list()
+    return list.map(sessionRecordOf).filter(record => record.id.length > 0)
+  }
+
+  /** Sessions belonging to a bin entry, resolved from persistence headers. */
+  const sessionsForEntry = async (entry, records) => {
+    if (records === undefined) return []
+    if (entry.kind === 'workspace') {
+      const target = typeof entry.path === 'string' && entry.path.length > 0 ? await canonicalPath(entry.path) : ''
+      const wanted = new Set(Array.isArray(entry.sessionIds) ? entry.sessionIds : [])
+      const out = []
+      for (const record of records) {
+        if (record.id && wanted.has(record.id)) {
+          out.push(record)
+          continue
+        }
+        if (target === '' || !record.cwd) continue
+        if ((await canonicalPath(record.cwd)) === target) out.push(record)
+      }
+      return out
+    }
+    return records.filter(record => record.id === entry.refId)
+  }
+
   const restoreEntry = async (entry) => {
     const notes = []
     if (entry.kind === 'workspace') {
@@ -213,6 +263,151 @@ export async function apply(ctx) {
       if (await pruneEmptyProjectDir(sessionsRoot, dir)) result.deleted.push(dir)
     }
     return result
+  }
+
+  /** Registered workspace folders, from the live registry or storage file. */
+  const listWorkspaces = async () => {
+    const registry = ctx.get('workspaceRegistry')
+    let raw
+    try {
+      if (registry && typeof registry.list === 'function') raw = await registry.list()
+      if (!raw && registry && typeof registry.all === 'function') raw = await registry.all()
+    } catch {
+      raw = undefined
+    }
+    if (!raw) {
+      try {
+        const text = await readFile(join(home, 'storages', 'workspace.json'), 'utf8')
+        const parsed = JSON.parse(text)
+        const table = parsed?.tables?.workspaces
+        raw = table && typeof table === 'object'
+          ? Object.entries(table).map(([id, value]) => ({ id, ...(value && typeof value === 'object' ? value : {}) }))
+          : []
+      } catch {
+        raw = []
+      }
+    }
+    let list = []
+    if (raw instanceof Map) list = [...raw.values()].map((value, index) => ({ id: value?.id ?? `ws-${index}`, ...(value ?? {}) }))
+    else if (Array.isArray(raw)) list = raw
+    else if (raw && typeof raw === 'object') list = Object.entries(raw).map(([id, value]) => ({ id, ...(value && typeof value === 'object' ? value : {}) }))
+    const out = []
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue
+      const path = item.path ?? item.cwd ?? item.folder?.path
+      if (typeof path !== 'string' || path.length === 0) continue
+      out.push({
+        id: item.id ?? item.workspaceId ?? '',
+        title: item.title || item.label || item.name || '',
+        path
+      })
+    }
+    return out
+  }
+
+  /**
+   * Inspect every requested bin entry: which files/configs/dependencies/logs
+   * its conversations produced, and who else would be affected.
+   */
+  const buildPlans = async (entries, options = {}) => {
+    const records = await allSessionRecords()
+    const workspaces = await listWorkspaces()
+    const plans = []
+    const sessionsByEntry = new Map()
+    for (const entry of entries) {
+      const sessions = await sessionsForEntry(entry, records)
+      sessionsByEntry.set(entry.id, sessions)
+      const cleanupIds = new Set(sessions.map(session => session.id))
+      const otherSessions = (records ?? []).filter(record => !cleanupIds.has(record.id))
+      let plan
+      try {
+        plan = await collectCleanupPlan({
+          entry,
+          sessions,
+          home,
+          sessionsRoot,
+          workspaces,
+          otherSessions,
+          options
+        })
+      } catch (error) {
+        plan = {
+          entryId: entry.id,
+          kind: entry.kind,
+          label: entry.label ?? '',
+          roots: [],
+          items: [],
+          notes: [{ text: `扫描失败：${error?.message ?? String(error)}` }],
+          summary: { total: 0, deletable: 0, shared: 0, defaultSelected: 0 }
+        }
+      }
+      if (records === undefined) {
+        plan.notes.unshift({ text: '会话持久化服务不可用，无法读取会话日志与文件记录' })
+      }
+      plans.push(plan)
+    }
+    return { plans, sessionsByEntry }
+  }
+
+  /**
+   * Delete only items that exist in a fresh inspection plan and are marked
+   * deletable there. The browser sends item ids, never paths.
+   */
+  const executeCleanup = async (entries, selectedIds) => {
+    const selected = new Set(Array.isArray(selectedIds) ? selectedIds.filter(id => typeof id === 'string') : [])
+    const cleanup = []
+    const deleted = []
+    if (selected.size === 0) return { cleanup, deleted }
+    const { plans, sessionsByEntry } = await buildPlans(entries)
+    const emptyDirs = new Set()
+    const removedPaths = new Set()
+    for (const plan of plans) {
+      const entry = entries.find(candidate => candidate.id === plan.entryId)
+      if (!entry) continue
+      const sessions = sessionsByEntry.get(entry.id) ?? []
+      for (const item of plan.items) {
+        if (!selected.has(item.id)) continue
+        if (!item.deletable) {
+          cleanup.push({ itemId: item.id, path: item.path, category: item.category, removed: false, reason: 'not-deletable' })
+          continue
+        }
+        if (removedPaths.has(item.path)) {
+          cleanup.push({ itemId: item.id, path: item.path, category: item.category, removed: true, reason: '' })
+          continue
+        }
+        if (item.category === 'session') {
+          const session = sessions.find(candidate => candidate.id === item.sessionId)
+          if (!session || !session.locationPath) {
+            cleanup.push({ itemId: item.id, path: item.path, category: item.category, removed: false, reason: 'session-not-found' })
+            continue
+          }
+          const outcome = await removeSessionDir(sessionsRoot, session.locationPath)
+          if (outcome.removed) {
+            deleted.push(outcome.path)
+            removedPaths.add(item.path)
+            if (outcome.projectDir) emptyDirs.add(outcome.projectDir)
+          }
+          cleanup.push({ itemId: item.id, path: item.path, category: item.category, removed: outcome.removed, reason: outcome.reason ?? '' })
+          continue
+        }
+        const options = item.category === 'dependency'
+          ? { allowDirectory: true, directoryPrefix: 'node_modules' }
+          : {}
+        const outcome = await removeArtifact(item.root, item.path, options)
+        if (outcome.removed) {
+          deleted.push(outcome.path)
+          removedPaths.add(item.path)
+          if (item.category !== 'dependency' && item.root) {
+            for (const dir of await pruneEmptyParents(item.root, dirname(item.path))) deleted.push(dir)
+          }
+        }
+        cleanup.push({ itemId: item.id, path: item.path, category: item.category, removed: outcome.removed, reason: outcome.reason ?? '' })
+      }
+    }
+    for (const dir of emptyDirs) {
+      if (await pruneEmptyProjectDir(sessionsRoot, dir)) deleted.push(dir)
+    }
+    return { cleanup, deleted }
   }
 
   // ── HTTP API ─────────────────────────────────────────────────────────────
@@ -326,6 +521,27 @@ export async function apply(ctx) {
 
       add({
         kind: 'exact',
+        path: `${ROUTE_PREFIX}/bin/inspect`,
+        auth: 'required',
+        handler: async (req, res) => {
+          if (req.method !== 'POST') return sendError(res, 405, 'METHOD', 'Use POST.')
+          if (!(await guard(req, res, { write: true }))) return
+          try {
+            const body = await readJson(req)
+            const ids = Array.isArray(body.ids) ? body.ids.filter(id => typeof id === 'string') : []
+            if (ids.length === 0) return sendError(res, 400, 'BAD_REQUEST', 'ids must be a non-empty array')
+            const entries = await store.find(ids)
+            const { plans } = await buildPlans(entries)
+            send(res, 200, { ok: true, plans })
+          } catch (error) {
+            logger.warn?.(`option-wheel-sidebar: bin inspect failed: ${error?.message ?? String(error)}`)
+            sendError(res, 500, 'BIN_INSPECT_FAILED', error?.message ?? String(error))
+          }
+        },
+      })
+
+      add({
+        kind: 'exact',
         path: `${ROUTE_PREFIX}/bin/purge`,
         auth: 'required',
         handler: async (req, res) => {
@@ -336,8 +552,26 @@ export async function apply(ctx) {
             const ids = Array.isArray(body.ids) ? body.ids.filter((id) => typeof id === 'string') : []
             if (ids.length === 0) return sendError(res, 400, 'BAD_REQUEST', 'ids must be a non-empty array')
             const deleteFiles = body.deleteFiles === true
+            const cleanupSelection = Array.isArray(body.cleanup)
+              ? body.cleanup.filter((id) => typeof id === 'string')
+              : null
             const taken = await store.take(ids)
             const results = []
+            let cleanup = []
+            let deleted = []
+            if (cleanupSelection !== null) {
+              try {
+                const outcome = await executeCleanup(taken, cleanupSelection)
+                cleanup = outcome.cleanup
+                deleted = outcome.deleted
+              } catch (error) {
+                cleanup = [{ itemId: '', path: '', category: '', removed: false, reason: error?.message ?? String(error) }]
+              }
+              for (const entry of taken) {
+                results.push({ id: entry.id, kind: entry.kind, refId: entry.refId, deleted: [], skipped: [] })
+              }
+              return send(res, 200, { ok: true, purged: results, cleanup, deleted })
+            }
             for (const entry of taken) {
               try {
                 results.push(await purgeEntry(entry, deleteFiles))
@@ -351,7 +585,7 @@ export async function apply(ctx) {
                 })
               }
             }
-            send(res, 200, { ok: true, purged: results })
+            send(res, 200, { ok: true, purged: results, cleanup, deleted })
           } catch (error) {
             sendError(res, 500, 'BIN_PURGE_FAILED', error?.message ?? String(error))
           }
