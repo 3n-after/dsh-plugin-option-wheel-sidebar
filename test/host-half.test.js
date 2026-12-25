@@ -57,6 +57,7 @@ async function boot(options = {}) {
 
   const routes = new Map()
   const specs = new Map()
+  const effectDisposers = []
   const persistence = options.persistence === undefined
     ? { list: async () => [] }
     : options.persistence
@@ -69,13 +70,15 @@ async function boot(options = {}) {
       if (key === 'workspaceRegistry') return options.registry
       if (key === 'sessionProjections') return options.projections
       if (key === 'sessions') return options.sessions
+      if (key === 'optionWheelHardwareMonitor') return options.hardwareMonitor
       return undefined
     },
     inject(deps, callback) {
       callback({
         effect(fn) {
           const dispose = fn()
-          return typeof dispose === 'function' ? dispose : () => {}
+          if (typeof dispose === 'function') effectDisposers.push(dispose)
+          return dispose
         },
         webServer: {
           register(spec) {
@@ -103,12 +106,21 @@ async function boot(options = {}) {
     return res
   }
 
-  return { home, sessionsRoot, call, routes, specs }
+  return {
+    home,
+    sessionsRoot,
+    call,
+    routes,
+    specs,
+    dispose() {
+      for (const fn of effectDisposers.splice(0)) fn()
+    },
+  }
 }
 
 test('every route is registered and asks the web server for authentication', async () => {
   const { routes, specs } = await boot()
-  const expected = ['/bin', '/bin/add', '/bin/restore', '/bin/purge', '/bin/empty', '/stats']
+  const expected = ['/bin', '/bin/add', '/bin/restore', '/bin/purge', '/bin/empty', '/stats', '/hardware']
   for (const path of expected) {
     const key = `/option-wheel-sidebar${path}`
     assert.ok(routes.has(key), `missing ${path}`)

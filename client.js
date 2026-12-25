@@ -57,6 +57,11 @@ window.__ModuleLoader__.load({
         cacheWrite: 'Cache write',
         hitRate: 'Cache hit',
         context: 'Context',
+        tokenRate: 'Token rate',
+        rateLive: 'LIVE',
+        rateIdle: 'Idle',
+        ratePeak: 'Peak',
+        contextLimit: 'Window',
         open: 'Open',
         moveToBin: 'Move to recycle bin',
         moveToBinFailed: 'Could not move that item to the recycle bin.',
@@ -86,6 +91,16 @@ window.__ModuleLoader__.load({
         usageProject: 'project',
         usageApp: 'application',
         usedBy: 'used by',
+        hwTitle: 'Hardware',
+        hwMem: 'Memory',
+        hwFree: 'free',
+        hwVram: 'VRAM',
+        hwUnavailable: 'Hardware monitor unavailable',
+        hwHintZone: 'ACPI thermal-zone reference (~approximate, not exact core temp)',
+        hwHintExact: 'Direct sensor temperature',
+        hwHintNone: 'Temperature not exposed by OS (run LibreHardwareMonitor for exact temps)',
+        hwSwitchGpu: 'Click to switch between GPU and integrated graphics',
+        hwHistory: 'Last 30 samples (~60s)',
       },
       zh: {
         recent: '最近历史',
@@ -116,6 +131,11 @@ window.__ModuleLoader__.load({
         cacheWrite: '缓存写入',
         hitRate: '缓存命中',
         context: '上下文',
+        tokenRate: 'Token 速率',
+        rateLive: '生成中',
+        rateIdle: '待机',
+        ratePeak: '峰值',
+        contextLimit: '上限',
         open: '打开',
         moveToBin: '移入回收站',
         moveToBinFailed: '无法把这一项移入回收站。',
@@ -145,6 +165,16 @@ window.__ModuleLoader__.load({
         usageProject: '项目',
         usageApp: '应用',
         usedBy: '被以下使用/引用：',
+        hwTitle: '硬件监控',
+        hwMem: '内存',
+        hwFree: '可用',
+        hwVram: '显存',
+        hwUnavailable: '硬件监控暂不可用',
+        hwHintZone: 'ACPI 热区参考温度（~ 表示近似值，非精确核心温度；运行 LibreHardwareMonitor 可显示精确温度）',
+        hwHintExact: '传感器实测温度',
+        hwHintNone: '当前系统未开放该温度（运行 LibreHardwareMonitor 可读取精确温度）',
+        hwSwitchGpu: '点击切换独立显卡 / 核心显卡',
+        hwHistory: '最近 30 次采样（约 60 秒）',
       },
     }
 
@@ -251,14 +281,29 @@ window.__ModuleLoader__.load({
 
 .ows-recent { overflow-y: auto; overscroll-behavior: contain; }
 
-/* Bottom action bar: the only chrome between the wheels and the sidebar edge. */
+/* Bottom action bar: sticky above the account footer, with popovers hanging
+   right above it so they stay visible wherever the sidebar is scrolled. */
+.ows-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 15;
+  flex: 0 0 auto;
+  padding: 4px 2px 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--dsw-alias-bg-base, #111318) 82%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
 .ows-toolbar {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 0 0 auto;
-  padding: 4px 0 2px;
 }
+
+/* Wide mode stretches at least to the bottom of the scrollport, and grows
+   naturally into DSH's own sidebar scroll container when content is taller —
+   never clipping wheels or painting over the account footer. */
+.ows-root--wide { height: auto; overflow: visible; }
 
 .ows-icon {
   position: relative;
@@ -296,16 +341,16 @@ window.__ModuleLoader__.load({
   text-align: center;
 }
 
-/* Popovers hang above the toolbar so the wheels keep the whole top area. */
+/* Popovers live inside the sticky .ows-foot wrapper, above its toolbar. */
 .ows-pop {
   position: absolute;
-  left: 2px;
-  right: 2px;
-  bottom: 38px;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 5px);
   z-index: 20;
   display: flex;
   flex-direction: column;
-  max-height: min(62vh, 440px);
+  max-height: min(54vh, 380px);
   padding: 6px;
   border: 1px solid rgba(128, 128, 128, .3);
   border-radius: 10px;
@@ -390,57 +435,117 @@ window.__ModuleLoader__.load({
 .ows-wheels {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: 8px;
   flex: 1 1 auto;
-  min-height: 160px;
+  min-height: 170px;
 }
 
-/* ── Dashboard: a 2x2 card grid at its natural height, above the toolbar ── */
+.ows-wheels > .ows-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Dashboard: glass telemetry 2x2 cards above the hardware panel ── */
 .ows-dash {
   flex: 0 0 auto;
   min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: visible;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px;
+  gap: 7px;
   align-content: start;
-  padding: 6px 2px 2px;
+  padding: 4px 2px 3px;
 }
 
 .ows-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   min-width: 0;
-  padding: 7px 8px 6px;
-  border: 1px solid rgba(128, 128, 128, .18);
-  border-radius: 10px;
-  background: linear-gradient(160deg, rgba(128, 128, 128, .12), rgba(128, 128, 128, .035));
+  padding: 7px 9px 0;
+  border: 1px solid color-mix(in srgb, var(--ows-accent, #7cc4ff) 25%, rgba(128, 128, 128, .12));
+  border-radius: 13px;
+  background:
+    radial-gradient(105% 85% at 8% 0%, color-mix(in srgb, var(--ows-accent, #7cc4ff) 21%, transparent) 0%, transparent 70%),
+    radial-gradient(80% 60% at 100% 100%, color-mix(in srgb, var(--ows-accent, #7cc4ff) 9%, transparent) 0%, transparent 75%),
+    linear-gradient(168deg,
+      color-mix(in srgb, var(--dsw-alias-bg-elevated, #181a22) 92%, var(--ows-accent, #7cc4ff) 8%),
+      var(--dsw-alias-bg-elevated, #14161d));
+  box-shadow:
+    0 10px 24px -14px color-mix(in srgb, var(--ows-accent, #7cc4ff) 35%, rgba(0, 0, 0, .65)),
+    inset 0 1px 0 rgba(255, 255, 255, .07);
   overflow: hidden;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1), border-color .2s ease, box-shadow .2s ease;
+  animation: ows-card-in .36s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.ows-card:hover {
+  transform: translateY(-1.5px);
+  border-color: color-mix(in srgb, var(--ows-accent, #7cc4ff) 50%, transparent);
+  box-shadow:
+    0 14px 30px -14px color-mix(in srgb, var(--ows-accent, #7cc4ff) 52%, rgba(0, 0, 0, .55)),
+    inset 0 1px 0 rgba(255, 255, 255, .11);
+}
+
+/* Top hairline specular sheen fading from the accent color */
+.ows-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent,
+    color-mix(in srgb, var(--ows-accent, #7cc4ff) 70%, transparent), transparent);
+  opacity: .85;
+  pointer-events: none;
+}
+
+@keyframes ows-card-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ows-card, .ows-card__beat--on { animation: none; }
 }
 
 .ows-card--empty {
   grid-column: 1 / -1;
   align-items: center;
   justify-content: center;
-  min-height: 64px;
+  min-height: 60px;
   font-size: 11px;
-  opacity: .6;
+  opacity: .65;
+}
+
+.ows-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
 }
 
 .ows-card__label {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
   font-size: 10px;
+  font-weight: 550;
   letter-spacing: .02em;
   white-space: nowrap;
   overflow: hidden;
+}
+
+.ows-card__label-text {
+  overflow: hidden;
   text-overflow: ellipsis;
-  opacity: .66;
+  opacity: .85;
 }
 
 .ows-card__ico {
@@ -448,40 +553,133 @@ window.__ModuleLoader__.load({
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  font-size: 9px;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
   line-height: 1;
   color: var(--ows-accent, #7cc4ff);
-  background: color-mix(in srgb, var(--ows-accent, #7cc4ff) 20%, transparent);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--ows-accent, #7cc4ff) 26%, transparent),
+    color-mix(in srgb, var(--ows-accent, #7cc4ff) 10%, transparent));
+  border: 1px solid color-mix(in srgb, var(--ows-accent, #7cc4ff) 30%, transparent);
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--ows-accent, #7cc4ff) 55%, transparent);
+}
+
+.ows-card__delta {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  color: var(--ows-accent, #7cc4ff);
+  opacity: .9;
+}
+
+/* Compact glowing live dot (no text pill so narrow card labels never truncate) */
+.ows-card__beat {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, .28);
+  transition: background .25s ease, box-shadow .25s ease;
+}
+
+.ows-card__beat--on {
+  background: var(--ows-accent, #34d399);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ows-accent, #34d399) 16%, transparent),
+    0 0 8px color-mix(in srgb, var(--ows-accent, #34d399) 75%, transparent);
+  animation: ows-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes ows-pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.28); opacity: .78; }
+}
+
+.ows-card__valrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin-top: 5px;
+  min-height: 23px;
+}
+
+.ows-card__numwrap {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .ows-card__num {
-  font-size: 19px;
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -.01em;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -.03em;
   font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-primary, CanvasText);
+  text-shadow: 0 0 18px color-mix(in srgb, var(--ows-accent, #7cc4ff) 22%, transparent);
+  white-space: nowrap;
 }
 
+.ows-card__unit {
+  margin-left: 4px;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0;
+  color: var(--ows-accent, #34d399);
+  opacity: .95;
+  white-space: nowrap;
+}
+
+.ows-card__unit--pct { font-size: 11px; }
+
+.ows-card__pill {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--ows-accent, #f5a524);
+  background: color-mix(in srgb, var(--ows-accent, #f5a524) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ows-accent, #f5a524) 28%, transparent);
+}
+
+.ows-card__ring { flex: 0 0 auto; display: block; }
+
 .ows-card__sub {
-  font-size: 10px;
-  line-height: 1.3;
+  margin-top: 2px;
+  padding-bottom: 4px;
+  font-size: 9.5px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  opacity: .55;
+  opacity: .62;
 }
 
-.ows-card__spark { margin-top: auto; padding-top: 4px; height: 22px; }
+/* Full-bleed area chart anchored to the card's bottom edge */
+.ows-card__spark {
+  margin: auto -9px 0;
+  width: calc(100% + 18px);
+  height: 22px;
+  position: relative;
+}
 .ows-card__spark svg { display: block; width: 100%; height: 100%; }
 
 .ows-wheel {
   position: relative;
   width: 100%;
-  height: 100%;
-  min-height: 180px;
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow: hidden;
   cursor: grab;
   user-select: none;
@@ -493,6 +691,8 @@ window.__ModuleLoader__.load({
 
 .ows-wheel:focus-visible { box-shadow: inset 0 0 0 2px var(--dsw-alias-brand-primary, #7cc4ff); border-radius: 8px; }
 .ows-wheel--dragging { cursor: grabbing; }
+.ows-wheel, .ows-wheel * { user-select: none; -webkit-user-select: none; }
+.ows-wheel ::selection { background: transparent; color: inherit; }
 
 .ows-wheel__item {
   position: absolute;
@@ -514,6 +714,18 @@ window.__ModuleLoader__.load({
 .ows-wheel__item--selected {
   color: var(--dsw-alias-brand-primary, inherit);
   font-weight: 600;
+}
+.ows-root .ows-wheel .ows-wheel__item,
+.ows-root .ows-wheel .ows-wheel__item[aria-selected="true"] {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0;
+  padding: 0;
+}
+.ows-root .ows-wheel .ows-wheel__item--selected {
+  color: var(--dsw-alias-brand-primary, #7cc4ff);
+  font-weight: 600;
+  text-shadow: 0 0 18px color-mix(in srgb, var(--dsw-alias-brand-primary, #7cc4ff) 45%, transparent);
 }
 
 .ows-dot {
@@ -631,6 +843,144 @@ window.__ModuleLoader__.load({
 
 .ows-modal__btn--danger { background: var(--dsw-alias-state-error-primary, #d64545); border-color: transparent; color: #fff; }
 .ows-modal__btn:disabled { opacity: .5; cursor: default; }
+
+/* Hardware monitor panel: sits between the token dashboard and the bottom
+   action bar, keeping a fixed natural height so the wheels get the rest. */
+.ows-hw {
+  flex: 0 0 auto;
+  margin: 2px 2px 0;
+  padding: 5px 9px 6px;
+  border: 1px solid rgba(128, 128, 128, .16);
+  border-radius: 11px;
+  background: linear-gradient(165deg, rgba(128, 128, 128, .1), rgba(128, 128, 128, .03));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ows-hw__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  opacity: .7;
+  cursor: pointer;
+  user-select: none;
+}
+
+.ows-hw__head-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.ows-hw__chev { font-size: 10px; opacity: .8; transition: transform .18s ease; display: inline-block; }
+
+.ows-hw__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, .6);
+  display: inline-block;
+}
+
+.ows-hw__row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.ows-hw__main { flex: 1 1 auto; min-width: 0; }
+
+.ows-hw__name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.ows-hw__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.ows-hw__chip {
+  flex: 0 0 auto;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1.45;
+  padding: 0 4px;
+  border-radius: 4px;
+  border: 1px solid var(--ows-hw-accent, rgba(128, 128, 128, .4));
+  color: var(--ows-hw-accent, inherit);
+}
+
+.ows-hw__switch {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: .55;
+  padding: 0 1px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.ows-hw__switch:hover { opacity: 1; color: var(--ows-hw-accent, inherit); }
+
+.ows-hw__track {
+  margin-top: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, .18);
+  overflow: hidden;
+}
+
+.ows-hw__bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ows-hw-accent, #38bdf8);
+  transition: width .35s ease;
+}
+
+.ows-hw__sub { margin-top: 2px; font-size: 9.5px; opacity: .6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ows-hw__side { flex: 0 0 auto; display: flex; align-items: center; gap: 5px; }
+
+.ows-hw__pct {
+  font-size: 14px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  min-width: 34px;
+  text-align: right;
+}
+
+.ows-hw__temp {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(128, 128, 128, .13);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ows-hw__spark { width: 30px; height: 16px; flex: 0 0 auto; }
+.ows-hw__spark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+.ows-hw__mem {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(128, 128, 128, .12);
+  font-size: 10px;
+}
+
+.ows-hw__memline { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.ows-hw__memfree { opacity: .62; }
+.ows-hw__mem .ows-hw__track { margin-top: 0; height: 3px; }
+.ows-hw__empty { font-size: 11px; opacity: .55; padding: 4px 0; }
 `
 
     // ── OptionWheel ────────────────────────────────────────────────────────
@@ -765,6 +1115,7 @@ window.__ModuleLoader__.load({
         if (!el) return undefined
         const onWheel = (event) => {
           event.preventDefault()
+          event.stopPropagation()
           const cfg = cfgRef.current
           const delta = event.deltaMode === 1 ? event.deltaY * 24 : event.deltaY
           const step = Math.max(-1, Math.min(1, delta / cfg.rowH))
@@ -988,6 +1339,276 @@ window.__ModuleLoader__.load({
           }, text('cleanupConfirm') + (count > 0 ? ' (' + count + ')' : '')))))
     }
 
+    function HardwarePanel(props) {
+      const visible = props.visible !== false
+      const [data, setData] = useState(null)
+      const [failed, setFailed] = useState(false)
+      const [gpuId, setGpuId] = useState(() => {
+        try { return localStorage.getItem('ows.hw.gpuId') || '' } catch { return '' }
+      })
+      const histRef = useRef({ cpu: [], gpus: {} })
+      const lastTsRef = useRef(0)
+      const hasDataRef = useRef(false)
+      const [open, setOpen] = useState(() => {
+        try { const saved = localStorage.getItem('ows.hw.open'); return saved === null ? true : saved === '1' } catch { return true }
+      })
+      const toggleOpen = () => {
+        setOpen((prev) => {
+          const next = !prev
+          try { localStorage.setItem('ows.hw.open', next ? '1' : '0') } catch { /* ignore */ }
+          return next
+        })
+      }
+
+      useEffect(() => {
+        if (!visible) return undefined
+        let alive = true
+        let timer = null
+        const tick = async () => {
+          if (!alive) return
+          if (!document.hidden) {
+            try {
+              const result = await api('/hardware')
+              if (!alive) return
+              const payload = result && result.data
+              if (result && result.ok && payload && payload.ok) {
+                hasDataRef.current = true
+                setData(payload)
+                setFailed(false)
+                if (payload.ts && payload.ts !== lastTsRef.current) {
+                  lastTsRef.current = payload.ts
+                  const push = (list, value) => {
+                    if (typeof value !== 'number' || !Number.isFinite(value)) return list
+                    const next = list.concat([Math.max(0, Math.min(100, value))])
+                    return next.length > 30 ? next.slice(next.length - 30) : next
+                  }
+                  const cpuU = payload.cpu && payload.cpu.usage
+                  histRef.current.cpu = push(histRef.current.cpu, cpuU)
+                  const gpus = Array.isArray(payload.gpus) ? payload.gpus : []
+                  for (const gpu of gpus) {
+                    histRef.current.gpus[gpu.id] = push(histRef.current.gpus[gpu.id] || [], gpu.usage)
+                  }
+                }
+              } else if (!hasDataRef.current) {
+                setFailed(true)
+              }
+            } catch {
+              if (alive && !hasDataRef.current) setFailed(true)
+            }
+          }
+          if (alive) timer = setTimeout(tick, 2000)
+        }
+        tick()
+        const onVisibility = () => {
+          if (!document.hidden && alive) {
+            if (timer) clearTimeout(timer)
+            tick()
+          }
+        }
+        document.addEventListener('visibilitychange', onVisibility)
+        return () => {
+          alive = false
+          if (timer) clearTimeout(timer)
+          document.removeEventListener('visibilitychange', onVisibility)
+        }
+      }, [visible])
+
+      if (!visible) return null
+
+      const gb = (bytes) => {
+        if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '\u2014'
+        return (bytes / 1073741824).toFixed(1).replace(/\.0$/, '')
+      }
+
+      const miniSpark = (series, accent) => {
+        if (!series || series.length < 2) return null
+        const step = 30 / (series.length - 1)
+        const points = series
+          .map((v, i) => (i * step).toFixed(2) + ',' + (15 - (v / 100) * 13).toFixed(2))
+          .join(' ')
+        return h('div', { className: 'ows-hw__spark', title: text('hwHistory') },
+          h('svg', { viewBox: '0 0 30 16', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+            h('polyline', {
+              points,
+              fill: 'none',
+              stroke: accent,
+              'stroke-width': '1.4',
+              'stroke-linecap': 'round',
+              'stroke-linejoin': 'round',
+              'vector-effect': 'non-scaling-stroke',
+            })))
+      }
+
+      const tempBadge = (item) => {
+        const t = item && item.temp
+        if (typeof t !== 'number' || !Number.isFinite(t)) {
+          return h('span', { className: 'ows-hw__temp', title: text('hwHintNone') }, '\u2014')
+        }
+        const approx = item.tempSource === 'thermal-zone'
+        const color = t >= 85 ? '#f87171' : t >= 75 ? '#fbbf24' : undefined
+        return h('span', {
+          className: 'ows-hw__temp',
+          style: color ? { color } : undefined,
+          title: approx ? text('hwHintZone') : text('hwHintExact'),
+        }, (approx ? '~' : '') + Math.round(t) + '\u00B0C')
+      }
+
+      const head = h('div', { className: 'ows-hw__head', onClick: toggleOpen },
+        h('span', { className: 'ows-hw__head-left' },
+          h('span', { className: 'ows-hw__dot', style: failed ? { background: '#f87171', boxShadow: 'none' } : undefined }),
+          h('span', null, text('hwTitle'))),
+        h('span', { className: 'ows-hw__chev' }, open ? '\u25B4' : '\u25BE'))
+
+      if (!data) {
+        if (!failed || !open) return null
+        return h('div', { className: 'ows-hw' }, head,
+          h('div', { className: 'ows-hw__empty' }, text('hwUnavailable')))
+      }
+
+      if (!open) return h('div', { className: 'ows-hw' }, head)
+
+      const cpu = data.cpu || {}
+      const cpuPct = typeof cpu.usage === 'number' ? Math.round(cpu.usage) : null
+      const cpuRow = h('div', { key: 'cpu', className: 'ows-hw__row', style: { '--ows-hw-accent': '#38bdf8' } },
+        h('div', { className: 'ows-hw__main' },
+          h('div', { className: 'ows-hw__name', title: cpu.model || '' },
+            h('span', { className: 'ows-hw__chip' }, 'CPU'),
+            h('span', { className: 'ows-hw__label' }, cpu.shortModel || cpu.model || 'CPU')),
+          h('div', { className: 'ows-hw__track' },
+            h('div', { className: 'ows-hw__bar', style: { width: (cpuPct === null ? 0 : cpuPct) + '%' } }))),
+        h('div', { className: 'ows-hw__side' },
+          miniSpark(histRef.current.cpu, '#38bdf8'),
+          h('span', { className: 'ows-hw__pct' }, cpuPct === null ? '\u2014' : cpuPct + '%'),
+          tempBadge(cpu)))
+
+      const gpus = Array.isArray(data.gpus) ? data.gpus : []
+      let gpuIdx = gpus.findIndex((g) => g.id === gpuId)
+      if (gpuIdx < 0) gpuIdx = 0
+      const gpu = gpus[gpuIdx] || null
+      let gpuRow = null
+      if (gpu) {
+        const accent = gpu.kind === 'nvidia' ? '#8cd600' : '#f472b6'
+        const gpuPct = typeof gpu.usage === 'number' ? Math.round(gpu.usage) : null
+        const switchGpu = (event) => {
+          event.stopPropagation()
+          if (gpus.length < 2) return
+          const next = gpus[(gpuIdx + 1) % gpus.length]
+          setGpuId(next.id)
+          try { localStorage.setItem('ows.hw.gpuId', next.id) } catch { /* ignore */ }
+        }
+        gpuRow = h('div', { key: 'gpu', className: 'ows-hw__row', style: { '--ows-hw-accent': accent } },
+          h('div', { className: 'ows-hw__main' },
+            h('div', { className: 'ows-hw__name', title: gpu.name || '' },
+              h('span', { className: 'ows-hw__chip' }, 'GPU'),
+              h('span', { className: 'ows-hw__label' }, gpu.shortName || gpu.name || 'GPU'),
+              gpus.length > 1 ? h('button', {
+                type: 'button',
+                className: 'ows-hw__switch',
+                title: text('hwSwitchGpu') + ' (' + (gpuIdx + 1) + '/' + gpus.length + ')',
+                'aria-label': text('hwSwitchGpu'),
+                onClick: switchGpu,
+              }, '\u21C4') : null),
+            h('div', { className: 'ows-hw__track' },
+              h('div', { className: 'ows-hw__bar', style: { width: (gpuPct === null ? 0 : gpuPct) + '%' } })),
+            gpu.vramTotal
+              ? h('div', { className: 'ows-hw__sub' },
+                text('hwVram') + ' ' + gb(gpu.vramUsed) + ' / ' + gb(gpu.vramTotal) + ' GB')
+              : null),
+          h('div', { className: 'ows-hw__side' },
+            miniSpark(histRef.current.gpus[gpu.id], accent),
+            h('span', { className: 'ows-hw__pct' }, gpuPct === null ? '\u2014' : gpuPct + '%'),
+            tempBadge(gpu)))
+      }
+
+      const mem = data.mem || {}
+      const memPct = mem.total > 0 && typeof mem.used === 'number'
+        ? Math.max(0, Math.min(100, Math.round((mem.used / mem.total) * 100)))
+        : 0
+      const memRow = mem.total ? h('div', {
+        key: 'mem',
+        className: 'ows-hw__mem',
+        style: { '--ows-hw-accent': '#94a3b8' },
+      },
+        h('div', { className: 'ows-hw__memline' },
+          h('span', null, text('hwMem') + ' ' + gb(mem.used) + ' / ' + gb(mem.total) + ' GB'),
+          h('span', { className: 'ows-hw__memfree' }, text('hwFree') + ' ' + gb(mem.free) + ' GB')),
+        h('div', { className: 'ows-hw__track' },
+          h('div', { className: 'ows-hw__bar', style: { width: memPct + '%' } }))) : null
+
+      return h('div', { className: 'ows-hw' }, head, open ? cpuRow : null, open ? gpuRow : null, open ? memRow : null)
+    }
+
+    /**
+     * Pure EMA throughput estimator over cumulative `outputTokens` samples.
+     * First sample only anchors the baseline (rate 0); counter jumps implying
+     * >2000 tok/s (session reload / replay) are ignored, and an idle gap decays
+     * to 0 within a few seconds. Never mutates `prev`.
+     */
+    function stepOutputRate(prev, outTokens, now) {
+      const cur = {
+        out: outTokens,
+        at: now,
+        rate: prev ? prev.rate : 0,
+        lastActiveAt: prev ? prev.lastActiveAt : 0,
+      }
+      if (!prev || prev.out === null || prev.out === undefined || now <= prev.at) {
+        cur.rate = 0
+        cur.lastActiveAt = 0
+        return cur
+      }
+      if (now - prev.at < 150) {
+        cur.out = prev.out
+        cur.at = prev.at
+        return cur
+      }
+      const dt = (now - prev.at) / 1000
+      const delta = outTokens - prev.out
+      if (delta <= 0) {
+        cur.rate = prev.rate * Math.exp(-dt / 1.4)
+        if (now - prev.lastActiveAt > 6000 || cur.rate < 0.05) cur.rate = 0
+        return cur
+      }
+      const instant = delta / dt
+      if (instant > 2000) return cur
+      cur.rate = prev.rate > 0 ? prev.rate * 0.3 + instant * 0.7 : instant
+      cur.lastActiveAt = now
+      return cur
+    }
+
+    /** Catmull-Rom-to-Bezier smooth line + closed area paths in a 100x30 box. */
+    function smoothChartPaths(series, domain) {
+      if (!Array.isArray(series)) return null
+      const vals = series.slice(-30).filter(v => typeof v === 'number' && Number.isFinite(v))
+      if (vals.length < 2) return null
+      const fixed = Boolean(domain && typeof domain.min === 'number')
+      const lo = fixed ? domain.min : Math.min(...vals)
+      const rawHi = domain && typeof domain.max === 'number' ? domain.max : Math.max(...vals)
+      const rawSpan = rawHi - lo
+      const span = rawSpan < 1e-6 ? (lo !== 0 ? Math.abs(lo) * 0.05 : 1) : rawSpan
+      const n = vals.length
+      const pts = vals.map((v, i) => {
+        const x = (i / (n - 1)) * 100
+        const ratio = Math.max(0, Math.min(1, (v - lo) / span))
+        const y = (!fixed && rawSpan < 1e-9) ? 19 : 25 - ratio * 21
+        return { x, y: Math.max(3, Math.min(25, y)) }
+      })
+      let d = 'M ' + pts[0].x.toFixed(2) + ' ' + pts[0].y.toFixed(2)
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i]
+        const p1 = pts[i]
+        const p2 = pts[i + 1]
+        const p3 = pts[i + 2] || p2
+        const c1x = Math.min(100, Math.max(0, p1.x + (p2.x - p0.x) / 6))
+        const c1y = Math.max(2, Math.min(26, p1.y + (p2.y - p0.y) / 6))
+        const c2x = Math.min(100, Math.max(0, p2.x - (p3.x - p1.x) / 6))
+        const c2y = Math.max(2, Math.min(26, p2.y - (p3.y - p1.y) / 6))
+        d += ' C ' + c1x.toFixed(2) + ' ' + c1y.toFixed(2) + ', '
+          + c2x.toFixed(2) + ' ' + c2y.toFixed(2) + ', '
+          + p2.x.toFixed(2) + ' ' + p2.y.toFixed(2)
+      }
+      return { line: d, area: d + ' L 100 30 L 0 30 Z', end: pts[pts.length - 1] }
+    }
+
     function OptionWheelRegion(props) {
       const ctx = props.context
       const useWorkspaces = props.useWorkspaces
@@ -1004,6 +1625,45 @@ window.__ModuleLoader__.load({
       const [sessionIndex, setSessionIndex] = useState(0)
       const [pendingSessionId, setPendingSessionId] = useState(null)
       const [error, setError] = useState('')
+      const wide = props.wide !== false
+      const rootRef = useRef(null)
+      const [minFill, setMinFill] = useState(null)
+
+      // DSH lays out the sidebar as grid rows sized to max-content, so `height: 100%`
+      // collapses to the content height and leaves a gap above the account footer.
+      // Measure the remaining height inside the sidebar scrollport and stretch the
+      // root to fill it, pinning the action toolbar to the bottom.
+      useEffect(() => {
+        if (!wide) {
+          setMinFill(null)
+          return undefined
+        }
+        const el = rootRef.current
+        if (!el || typeof ResizeObserver !== 'function') return undefined
+        const area = el.closest ? el.closest('[data-sidebar-scrollport]') : null
+        if (!area) return undefined
+        let raf = 0
+        const update = () => {
+          raf = 0
+          if (!rootRef.current) return
+          const node = rootRef.current
+          const box = area.getBoundingClientRect()
+          if (box.height < 100 || node.getBoundingClientRect().width < 10) return
+          const avail = Math.max(260, Math.floor(box.height - 10))
+          setMinFill((prev) => (prev !== null && Math.abs(prev - avail) < 2 ? prev : avail))
+        }
+        const schedule = () => { if (!raf) raf = requestAnimationFrame(update) }
+        const ro = new ResizeObserver(schedule)
+        ro.observe(el)
+        ro.observe(area)
+        window.addEventListener('resize', schedule)
+        schedule()
+        return () => {
+          ro.disconnect()
+          window.removeEventListener('resize', schedule)
+          if (raf) cancelAnimationFrame(raf)
+        }
+      }, [wide])
 
       const folders = useMemo(() => {
         const items = workspaceSnapshot && Array.isArray(workspaceSnapshot.items) ? workspaceSnapshot.items : []
@@ -1146,45 +1806,84 @@ window.__ModuleLoader__.load({
       // Every poll also feeds a short ring buffer, which is what the cards'
       // sparklines draw: the projections themselves are cumulative totals with
       // no history, so the trend has to be observed rather than read.
-      const historyRef = useRef({ in: [], out: [], hit: [], ctx: [], write: [] })
+      const historyRef = useRef({ inRate: [], hit: [], ctx: [], rate: [] })
+      const rateRef = useRef({ out: null, at: 0, rate: 0, lastActiveAt: 0 })
+      const inFlowRef = useRef({ v: null, at: 0, delta: 0 })
 
       useEffect(() => {
+        // Never mix one session's curve or throughput baseline into another.
+        historyRef.current = { inRate: [], hit: [], ctx: [], rate: [] }
+        rateRef.current = { out: null, at: 0, rate: 0, lastActiveAt: 0 }
+        inFlowRef.current = { v: null, at: 0, delta: 0 }
+        if (!currentId) {
+          setStats(null)
+          return undefined
+        }
         let alive = true
         let timer = null
         const push = (key, value) => {
           if (typeof value !== 'number' || !Number.isFinite(value)) return
           const series = historyRef.current[key]
           series.push(value)
-          if (series.length > 24) series.shift()
+          if (series.length > 30) series.shift()
         }
         const tick = async () => {
-          if (!currentId) {
-            if (alive) setStats(null)
-            return
+          if (!alive) return
+          if (!document.hidden) {
+            try {
+              const result = await api('/stats?sessionId=' + encodeURIComponent(currentId))
+              if (!alive) return
+              const values = result && result.data && result.data.values ? result.data.values : null
+              const usage = values && values.tokenUsage ? values.tokenUsage : null
+              const pressure = values && values.contextPressure ? values.contextPressure : null
+              const nowPerf = performance.now()
+              rateRef.current = stepOutputRate(rateRef.current, usage ? usage.outputTokens : null, nowPerf)
+              const inTotal = usage && typeof usage.uncachedInputTokens === 'number' ? usage.uncachedInputTokens : null
+              let inFlow = 0
+              if (inTotal !== null) {
+                const prevIn = inFlowRef.current
+                if (prevIn.v !== null && nowPerf - prevIn.at >= 200) {
+                  const dt = (nowPerf - prevIn.at) / 1000
+                  const d = inTotal - prevIn.v
+                  inFlow = d > 0 && d / dt < 500000 ? d / dt : 0
+                  inFlowRef.current = { v: inTotal, at: nowPerf, delta: Math.max(0, d) }
+                } else if (prevIn.v === null) {
+                  inFlowRef.current = { v: inTotal, at: nowPerf, delta: 0 }
+                } else {
+                  inFlow = historyRef.current.inRate.length ? historyRef.current.inRate[historyRef.current.inRate.length - 1] : 0
+                }
+              }
+              push('inRate', inFlow)
+              push('hit', usage && (usage.cacheReadTokens + usage.uncachedInputTokens) > 0
+                ? usage.cacheReadTokens / (usage.cacheReadTokens + usage.uncachedInputTokens)
+                : null)
+              push('ctx', pressure ? pressure.pressureTokens : null)
+              push('rate', rateRef.current.rate)
+              setStats(values)
+            } catch {
+              if (alive) {
+                rateRef.current = { out: null, at: 0, rate: 0, lastActiveAt: 0 }
+                setStats(null)
+              }
+            }
           }
-          try {
-            const result = await api('/stats?sessionId=' + encodeURIComponent(currentId))
-            const values = result && result.data && result.data.values ? result.data.values : null
-            if (!alive) return
-            const usage = values && values.tokenUsage ? values.tokenUsage : null
-            const pressure = values && values.contextPressure ? values.contextPressure : null
-            push('in', usage ? usage.uncachedInputTokens : null)
-            push('out', usage ? usage.outputTokens : null)
-            push('hit', usage && (usage.cacheReadTokens + usage.uncachedInputTokens) > 0
-              ? usage.cacheReadTokens / (usage.cacheReadTokens + usage.uncachedInputTokens)
-              : null)
-            push('ctx', pressure ? pressure.pressureTokens : null)
-            push('write', usage ? usage.cacheWriteTokens : null)
-            setStats(values)
-          } catch {
-            if (alive) setStats(null)
-          }
+          if (alive) timer = setTimeout(tick, 1000)
         }
         void tick()
-        timer = setInterval(() => { void tick() }, 2000)
+        const onVisibility = () => {
+          // Re-anchor after tab sleep so a burst of unseen output is not
+          // divided by one second and shown as a huge tok/s spike.
+          rateRef.current = { out: null, at: 0, rate: 0, lastActiveAt: 0 }
+          if (!document.hidden && alive) {
+            if (timer) clearTimeout(timer)
+            void tick()
+          }
+        }
+        document.addEventListener('visibilitychange', onVisibility)
         return () => {
           alive = false
-          if (timer) clearInterval(timer)
+          document.removeEventListener('visibilitychange', onVisibility)
+          if (timer) clearTimeout(timer)
         }
       }, [currentId])
 
@@ -1398,7 +2097,7 @@ window.__ModuleLoader__.load({
               onActivate: () => {},
               onItemContextMenu: (index, event) => openContextMenu(index, event, 'workspace'),
               ariaLabel: text('folders'),
-              fontSize: 1.15,
+              fontSize: 1.3,
             })),
           h('div', { className: 'ows-section' },
             h('div', { className: 'ows-wheel__title' }, text('sessions')),
@@ -1414,7 +2113,7 @@ window.__ModuleLoader__.load({
                 },
                 onItemContextMenu: (index, event) => openContextMenu(index, event, 'session'),
                 ariaLabel: text('sessions'),
-                fontSize: 1.15,
+                fontSize: 1.3,
               })))
 
       const recentPop = panel !== 'recent' ? null : h('div', { className: 'ows-pop' },
@@ -1503,7 +2202,7 @@ window.__ModuleLoader__.load({
       const usage = (stats && stats.tokenUsage) || null
       const pressure = (stats && stats.contextPressure) || null
 
-      // Dashboard values. `compact` keeps a 19px number readable inside a
+      // Dashboard values. `compact` keeps a 21px number readable inside a
       // half-sidebar card: 49.3K instead of 49,318.
       const compact = (value) => {
         if (typeof value !== 'number' || !Number.isFinite(value)) return '\u2014'
@@ -1512,73 +2211,146 @@ window.__ModuleLoader__.load({
         return (value / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'
       }
 
-      const spark = (series, accent) => {
-        if (!series || series.length < 2) return null
-        const min = Math.min(...series)
-        const max = Math.max(...series)
-        const span = max - min || 1
-        const step = 100 / (series.length - 1)
-        const points = series
-          .map((value, index) => (index * step).toFixed(2) + ',' + (28 - ((value - min) / span) * 24).toFixed(2))
-          .join(' ')
+      const strokeIcon = (paths) => h('svg', {
+        viewBox: '0 0 16 16', width: 11, height: 11, fill: 'none',
+        stroke: 'currentColor', 'stroke-width': 1.5,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+        'aria-hidden': 'true',
+      }, paths.map((d, i) => h('path', { key: i, d })))
+
+      // Full-bleed smooth area sparkline anchored to the card's bottom edge.
+      const areaSpark = (key, series, accent, domain) => {
+        const shapes = smoothChartPaths(series, domain)
         return h('div', { className: 'ows-card__spark' },
           h('svg', { viewBox: '0 0 100 30', preserveAspectRatio: 'none', 'aria-hidden': 'true' },
-            h('polyline', {
-              points,
+            shapes ? h('defs', null,
+              h('linearGradient', {
+                id: 'ows-grad-' + key, gradientUnits: 'userSpaceOnUse',
+                x1: '0', y1: '4', x2: '0', y2: '30',
+              },
+                h('stop', { offset: '0%', 'stop-color': accent, 'stop-opacity': '0.42' }),
+                h('stop', { offset: '100%', 'stop-color': accent, 'stop-opacity': '0' }))) : null,
+            h('path', {
+              d: 'M 0 28.5 L 100 28.5',
+              fill: 'none', stroke: accent, 'stroke-opacity': '0.12',
+              'stroke-width': '1', 'stroke-dasharray': '2 3',
+              'vector-effect': 'non-scaling-stroke',
+            }),
+            shapes ? h('path', { d: shapes.area, fill: 'url(#ows-grad-' + key + ')' }) : null,
+            h('path', {
+              d: shapes ? shapes.line : 'M 0 25 L 100 25',
               fill: 'none',
               stroke: accent,
-              'stroke-width': '1.6',
+              'stroke-opacity': shapes ? '1' : '0.22',
+              'stroke-width': shapes ? '1.7' : '1.2',
               'stroke-linecap': 'round',
               'stroke-linejoin': 'round',
               'vector-effect': 'non-scaling-stroke',
-            })))
+              style: shapes ? { filter: 'drop-shadow(0 0 2px ' + accent + '66)' } : undefined,
+            }),
+            shapes ? h('circle', {
+              cx: shapes.end.x, cy: shapes.end.y, r: 3.6,
+              fill: accent, 'fill-opacity': '0.22',
+            }) : null,
+            shapes ? h('circle', {
+              cx: shapes.end.x, cy: shapes.end.y, r: 1.5,
+              fill: accent, stroke: 'rgba(255,255,255,0.65)', 'stroke-width': 0.5,
+            }) : null))
       }
 
-      const card = (key, label, icon, value, sub, accent, series) => h('div', {
-        key,
+      const card = (spec) => h('div', {
+        key: spec.key,
         className: 'ows-card',
-        style: { '--ows-accent': accent },
+        style: { '--ows-accent': spec.accent, animationDelay: (spec.delay || 0) + 'ms' },
       },
-        h('div', { className: 'ows-card__label' },
-          h('span', { className: 'ows-card__ico' }, icon),
-          h('span', null, label)),
-        h('div', { className: 'ows-card__num' }, value),
-        sub ? h('div', { className: 'ows-card__sub' }, sub) : null,
-        spark(series, accent))
+        h('div', { className: 'ows-card__head' },
+          h('div', { className: 'ows-card__label' },
+            h('span', { className: 'ows-card__ico' }, strokeIcon(spec.iconPaths)),
+            h('span', { className: 'ows-card__label-text' }, spec.label)),
+          spec.badge || null),
+        h('div', { className: 'ows-card__valrow' },
+          h('div', { className: 'ows-card__numwrap' },
+            h('span', { className: 'ows-card__num' }, spec.value),
+            spec.unit ? h('span', {
+              className: 'ows-card__unit' + (spec.pctUnit ? ' ows-card__unit--pct' : ''),
+            }, spec.unit) : null),
+          spec.trail || null),
+        spec.sub ? h('div', { className: 'ows-card__sub' }, spec.sub) : null,
+        areaSpark(spec.key, spec.series, spec.accent, spec.domain))
 
       const hitRate = usage && (usage.cacheReadTokens + usage.uncachedInputTokens) > 0
         ? Math.round((usage.cacheReadTokens / (usage.cacheReadTokens + usage.uncachedInputTokens)) * 100)
         : null
       const contextPct = pressure && pressure.contextWindow
-        ? Math.round((pressure.pressureTokens / pressure.contextWindow) * 100)
+        ? Math.min(100, Math.round((pressure.pressureTokens / pressure.contextWindow) * 100))
         : null
       const trend = historyRef.current
+      const inDelta = inFlowRef.current.delta || 0
+
+      const hitRing = hitRate === null ? null : h('svg', {
+        className: 'ows-card__ring', width: 26, height: 26, viewBox: '0 0 28 28', 'aria-hidden': 'true',
+      },
+        h('circle', {
+          cx: 14, cy: 14, r: 10, fill: 'none',
+          stroke: '#a78bfa', 'stroke-opacity': '0.15', 'stroke-width': 3,
+        }),
+        h('circle', {
+          cx: 14, cy: 14, r: 10, fill: 'none',
+          stroke: '#a78bfa', 'stroke-width': 3, 'stroke-linecap': 'round',
+          'stroke-dasharray': (2 * Math.PI * 10 * hitRate / 100).toFixed(2) + ' ' + (2 * Math.PI * 10).toFixed(2),
+          transform: 'rotate(-90 14 14)',
+          style: { filter: 'drop-shadow(0 0 3px rgba(167, 139, 250, .5))' },
+        }))
+
+      // Token generation speed (output tok/s): EMA of outputTokens deltas.
+      const rateNow = rateRef.current.rate
+      const rateLive = rateNow > 0.3
+      const fmtRate = (v) => v >= 100 ? String(Math.round(v)) : v.toFixed(1)
+      const peakRate = trend.rate.length > 0 ? Math.max(...trend.rate) : 0
+      const rateBadge = h('span', {
+        className: 'ows-card__beat' + (rateLive ? ' ows-card__beat--on' : ''),
+        title: rateLive ? text('rateLive') : text('rateIdle'),
+        'aria-label': rateLive ? text('rateLive') : text('rateIdle'),
+      })
 
       const dashCards = usage === null && pressure === null
         ? [h('div', { key: 'empty', className: 'ows-card ows-card--empty' }, text('statsEmpty'))]
         : [
-          card('in', text('inTokens'), '\u2191',
-            compact(usage ? usage.uncachedInputTokens : null),
-            usage ? text('outTokens') + ' ' + compact(usage.outputTokens) : null,
-            '#7cc4ff', trend.in),
-          card('hit', text('hitRate'), '\u25D0',
-            hitRate === null ? '\u2014' : hitRate + '%',
-            usage ? text('cacheRead') + ' ' + compact(usage.cacheReadTokens) : null,
-            '#a78bfa', trend.hit),
-          card('ctx', text('context'), '\u25A4',
-            pressure ? compact(pressure.pressureTokens) : '\u2014',
-            pressure && pressure.contextWindow
-              ? contextPct + '% / ' + compact(pressure.contextWindow)
+          card({
+            key: 'in', label: text('inTokens'),
+            iconPaths: ['M2.5 9.5v3a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3', 'M8 2.5v7.5', 'M5.2 7.2L8 10l2.8-2.8'],
+            value: compact(usage ? usage.uncachedInputTokens : null),
+            sub: usage ? text('outTokens') + ' ' + compact(usage.outputTokens) : null,
+            accent: '#60a5fa', series: trend.inRate, domain: { min: 0 }, delay: 0,
+            badge: inDelta > 0 ? h('span', { className: 'ows-card__delta' }, '+' + compact(inDelta)) : null,
+          }),
+          card({
+            key: 'hit', label: text('hitRate'),
+            iconPaths: ['M8 1.8l1.8 4.4 4.4 1.8-4.4 1.8L8 14.2l-1.8-4.4L1.8 8l4.4-1.8z'],
+            value: hitRate === null ? '—' : String(hitRate),
+            unit: hitRate === null ? null : '%', pctUnit: true,
+            sub: usage ? text('cacheRead') + ' ' + compact(usage.cacheReadTokens) : null,
+            accent: '#a78bfa', series: trend.hit, domain: { min: 0.5, max: 1 }, trail: hitRing, delay: 35,
+          }),
+          card({
+            key: 'ctx', label: text('context'),
+            iconPaths: ['M8 2l6 3-6 3-6-3 6-3z', 'M2 8l6 3 6-3', 'M2 11l6 3 6-3'],
+            value: pressure ? compact(pressure.pressureTokens) : '—',
+            sub: pressure && pressure.contextWindow
+              ? text('contextLimit') + ' ' + compact(pressure.contextWindow)
               : null,
-            '#f5a524', trend.ctx),
-          card('write', text('cacheWrite'), '\u21AF',
-            compact(usage ? usage.cacheWriteTokens : null),
-            usage && usage.cacheWriteTokens > 0
-              ? (usage.cacheReadTokens > 0
-                ? Math.round((usage.cacheWriteTokens / usage.cacheReadTokens) * 100) + '% ' + text('cacheRead')
-                : text('cacheWrite'))
-              : null,
-            '#35c46a', trend.write),
+            accent: '#f59e0b', series: trend.ctx, delay: 70,
+            trail: contextPct !== null ? h('span', { className: 'ows-card__pill' }, contextPct + '%') : null,
+          }),
+          card({
+            key: 'rate', label: text('tokenRate'),
+            iconPaths: ['M8.8 1.8L3.5 8.6h3.6l-.9 5.6 5.3-6.8H7.9l.9-5.6z'],
+            value: fmtRate(rateNow), unit: 'tok/s',
+            sub: peakRate > 0.3
+              ? text('ratePeak') + ' ' + fmtRate(peakRate) + ' tok/s'
+              : (usage ? text('outTokens') + ' ' + compact(usage.outputTokens) : null),
+            accent: '#34d399', series: trend.rate, domain: { min: 0 }, badge: rateBadge, delay: 105,
+          }),
         ]
 
       const statsPanel = h('div', { className: 'ows-dash' }, dashCards)
@@ -1607,15 +2379,21 @@ window.__ModuleLoader__.load({
         onConfirm: (ids) => { void confirmCleanup(ids) },
       })
 
-      return h('div', { className: 'ows-root' },
+      return h('div', {
+        ref: rootRef,
+        className: 'ows-root' + (wide ? ' ows-root--wide' : ''),
+        style: wide && minFill !== null ? { minHeight: minFill + 'px' } : undefined,
+      },
         wheels,
         statsPanel,
-        recentPop,
-        binPop,
-        menuView,
-        cleanupDialog,
+        wide ? h(HardwarePanel, { visible: wide }) : null,
         error ? h('div', { className: 'ows-error' }, error) : null,
-        toolbar)
+        h('div', { className: 'ows-foot' },
+          recentPop,
+          binPop,
+          toolbar),
+        menuView,
+        cleanupDialog)
     }
 
     // ── Apply ──────────────────────────────────────────────────────────────

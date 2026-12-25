@@ -32,6 +32,7 @@ import {
   removeSessionDir,
 } from './lib/reaper.js'
 import { collectCleanupPlan } from './lib/artifacts.js'
+import { HardwareMonitor } from './lib/hardware.js'
 
 export const name = PLUGIN_ID
 
@@ -104,6 +105,9 @@ export async function apply(ctx) {
   const home = dshHome(process.env)
   const sessionsRoot = join(home, 'sessions')
   const store = new BinStore({ home: join(home, 'plugins', PLUGIN_ID) })
+  let hardware = null
+  try { hardware = ctx.get('optionWheelHardwareMonitor') } catch { hardware = null }
+  if (!hardware || typeof hardware.snapshot !== 'function') hardware = new HardwareMonitor()
 
   /**
    * Session ids belonging to one workspace path, according to the store.
@@ -439,6 +443,7 @@ export async function apply(ctx) {
     webCtx.effect(() => {
       const disposers = []
       const add = (spec) => disposers.push(webCtx.webServer.register(spec))
+      disposers.push(() => { if (typeof hardware.stop === 'function') hardware.stop() })
 
       add({
         kind: 'exact',
@@ -647,6 +652,22 @@ export async function apply(ctx) {
           } catch (error) {
             logger.warn?.(`option-wheel-sidebar: stats failed: ${error?.message ?? String(error)}`)
             sendError(res, 500, 'STATS_FAILED', error?.message ?? String(error))
+          }
+        },
+      })
+
+      add({
+        kind: 'exact',
+        path: `${ROUTE_PREFIX}/hardware`,
+        auth: 'required',
+        handler: async (req, res) => {
+          if (req.method !== 'GET') return sendError(res, 405, 'METHOD', 'Use GET.')
+          if (!(await guard(req, res))) return
+          try {
+            send(res, 200, hardware.snapshot())
+          } catch (error) {
+            logger.warn?.(`option-wheel-sidebar: hardware failed: ${error?.message ?? String(error)}`)
+            sendError(res, 500, 'HARDWARE_FAILED', error?.message ?? String(error))
           }
         },
       })

@@ -39,7 +39,8 @@ second click keeps the gesture reliable even when it lands on a neighbour.
 | Header | The active folder's name. |
 | Left column (38%) | Workspace folders, as a wheel. |
 | Right column | Sessions of the highlighted folder, newest first. |
-| Under the wheels | A 2×2 stats dashboard (input tokens, cache hit rate, context usage, cache write), each card with a sparkline. |
+| Under the wheels | A 2×2 glass stats dashboard (input tokens, cache hit rate, context usage, token generation rate in tok/s), each card with an accent icon badge, ring/pill indicator and a full-bleed smooth area sparkline. |
+| Below the cards (wide layout) | CPU/GPU usage and temperature strip with VRAM and mini history bars; switch GPU with one click. |
 | Footer | `打开 · <title>` primary button, and `+` to add a workspace folder. |
 | Error row | Appears above the footer when opening or adding fails. |
 

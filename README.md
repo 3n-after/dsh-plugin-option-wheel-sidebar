@@ -81,9 +81,11 @@ The double click is detected on the wheel layer rather than on each row: the fir
 
 ### Stats cards
 
-The empty space under the wheels holds a 2×2 card dashboard: **input tokens**, **cache hit rate**, **context usage** and **cache write**. Each card carries a large number, a one-line subtitle and a mini sparkline that advances with every poll.
+Under the wheels sits a 2×2 glass telemetry dashboard: **input tokens**, **cache hit rate**, **context usage** and **Token rate (tok/s)**. Cards use a per-card accent ambient glow, hairline top sheen, custom SVG icon badges and an accent donut/ring or pill indicator; the footer of each card is a full-bleed smooth area sparkline.
 
-The numbers come from the host-side `tokenUsage` and `contextPressure` session projections, which are folded on the Host event log and cannot be derived in the browser. `contextPressure` is declared `summary: false`, so it never reaches a session list row; the panel therefore polls `/option-wheel-sidebar/stats` every two seconds, taking both projections in one request. The sparkline history is a ring buffer the panel observes itself — the projections are cumulative totals with no time series.
+The numbers come from the host-side `tokenUsage` and `contextPressure` session projections, which are folded on the Host event log and cannot be derived in the browser. `contextPressure` is declared `summary: false`, so it never reaches a session list row; the panel therefore polls `/option-wheel-sidebar/stats` every second (paused while the tab is hidden), taking both projections in one request. Token generation rate is an EMA of `outputTokens` deltas per elapsed second: the first sample anchors the baseline, bursts are smoothed, counter jumps above 2000 tok/s are ignored, and idle periods decay to `0.0 tok/s` (with a pulsing status dot while live). Sparkline history is a 30-sample ring buffer the panel observes itself.
+
+Below the cards, the hardware strip (wide layout) shows CPU and GPU utilization and temperatures, VRAM where available, and a mini history bar per device; click the GPU switch button to cycle between discrete and integrated graphics. Exact temperatures come from LibreHardwareMonitor when it is already running or `nvidia-smi` for NVIDIA cards; otherwise the OS ACPI thermal zone is shown with a `~` prefix. No drivers or extra apps are installed or launched.
 
 With no active session, or on a host without those projections, the cards fall back to a "No token data yet" empty state rather than showing zeros.
 
